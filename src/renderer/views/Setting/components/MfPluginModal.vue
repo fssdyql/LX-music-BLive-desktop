@@ -1,0 +1,463 @@
+<template lang="pug">
+material-modal(:show="modelValue" bg-close teleport="#view" @close="handleClose")
+  main.scroll(:class="$style.main")
+    h2 {{ $t('mf_plugin__title') }}
+    //- 🌟 第二页：订阅导入（本地/在线导入订阅文件，逐个下载安装其中的插件）
+    div(:class="$style.tabs")
+      button(type="button" :class="[$style.tab, {[$style.tabActive]: activeTab == 'plugin'}]" @click="activeTab = 'plugin'") {{ $t('mf_plugin__tab_plugin') }}
+      button(type="button" :class="[$style.tab, {[$style.tabActive]: activeTab == 'subscribe'}]" @click="activeTab = 'subscribe'") {{ $t('mf_plugin__tab_subscribe') }}
+    template(v-if="activeTab == 'plugin'")
+      ul.scroll(v-if="pluginList.length" :class="$style.content")
+        li(v-for="plugin in pluginList" :key="plugin.id" :class="[$style.listItem, {[$style.active]: plugin.enabled !== false}]")
+          div(:class="$style.listLeft")
+            h3
+              | {{ plugin.name || plugin.platform }}
+              span(v-if="plugin.version") v{{ plugin.version }}
+              span(v-if="plugin.name && plugin.name != plugin.platform") {{ plugin.platform }}
+            p(v-if="plugin.sourceUrl") {{ plugin.sourceUrl }}
+            div
+              base-checkbox(:id="`mf_plugin_alert_${plugin.id}`" :model-value="plugin.allowShowUpdateAlert !== false" :class="$style.checkbox" :label="$t('mf_plugin__allow_show_update_alert')" @update:model-value="handleChangeAllowUpdateAlert(plugin, $event)")
+          base-btn(:class="$style.listBtn" outline :aria-label="$t('mf_plugin__btn_remove')" @click.stop="handleRemove(plugin)")
+            svg(v-once version="1.1" xmlns="http://www.w3.org/2000/svg" xlink="http://www.w3.org/1999/xlink" viewBox="0 0 212.982 212.982" space="preserve")
+              use(xlink:href="#icon-delete")
+      div(v-else :class="$style.content")
+        div(:class="$style.noitem") {{ $t('mf_plugin__noitem') }}
+      div(:class="$style.note")
+        p {{ $t('mf_plugin__note') }}
+      div(:class="$style.footer")
+        base-btn(:class="$style.footerBtn" :disabled="importing" @click="handleShowOnlineImport('plugin')") {{ $t('mf_plugin__btn_import_online') }}
+        base-btn(:class="$style.footerBtn" :disabled="importing" @click="handleImportLocal") {{ $t('mf_plugin__btn_import') }}
+    template(v-else)
+      div(:class="[$style.content, $style.subscribeContent]")
+        p(:class="$style.subscribeTip") {{ $t('mf_plugin__subscribe_tip') }}
+        div.scroll(v-if="subscribeResults.length" :class="$style.subscribeResults")
+          div(v-for="(result, index) in subscribeResults" :key="index" :class="$style.subscribeResultItem")
+            span(:class="[$style.resultMark, result.success ? $style.resultOk : $style.resultFail]") {{ result.success ? '✓' : '✕' }}
+            span(:class="$style.resultName") {{ result.name || result.url }}
+            span(v-if="result.success && result.info" :class="$style.resultVersion") v{{ result.info.version }}
+            span(v-else-if="!result.success" :class="$style.resultMsg") {{ result.msg }}
+      div(:class="$style.note")
+        p {{ $t('mf_plugin__note') }}
+      div(:class="$style.footer")
+        base-btn(:class="$style.footerBtn" :disabled="importing" @click="handleShowOnlineImport('subscribe')") {{ $t('mf_plugin__btn_import_online') }}
+        base-btn(:class="$style.footerBtn" :disabled="importing" @click="handleImportSubscribeLocal") {{ $t('mf_plugin__btn_import') }}
+//- 🌟 在线导入弹窗（插件链接 / 订阅链接共用）
+material-modal(:show="isShowOnlineImportModal" teleport="#view" @close="isShowOnlineImportModal = false" @after-enter="$refs.urlInput.focus()")
+  main(:class="$style.onlineMain")
+    h2 {{ onlineImportMode == 'subscribe' ? $t('mf_plugin__subscribe_online_title') : $t('mf_plugin__import_online_title') }}
+    base-input(
+      ref="urlInput"
+      v-model="onlineUrl"
+      :class="$style.onlineInput"
+      type="url"
+      :placeholder="onlineImportMode == 'subscribe' ? $t('mf_plugin__subscribe_online_input_tip') : $t('mf_plugin__import_online_input_tip')"
+      @submit="handleOnlineImportSubmit")
+    div(:class="$style.onlineFooter")
+      base-btn(:class="$style.onlineBtn" @click="isShowOnlineImportModal = false") {{ $t('btn_close') }}
+      base-btn(:class="$style.onlineBtn" :disabled="importing" @click="handleOnlineImportSubmit") {{ importing ? $t('mf_plugin__input_loading') : $t('mf_plugin__input_confirm') }}
+</template>
+
+<script>
+import { computed, ref } from '@common/utils/vueTools'
+import { useI18n } from '@renderer/plugins/i18n'
+import { appSetting } from '@renderer/store/setting'
+import { showSelectDialog } from '@renderer/utils/ipc'
+import { readFile } from '@common/utils/nodejs'
+import { dialog } from '@renderer/plugins/Dialog'
+import {
+  importMfPluginCode,
+  importMfPluginOnline,
+  importMfSubscribeOnline,
+  importMfSubscribeText,
+  removeMfPlugin,
+  setMfPluginAllowUpdateAlert,
+} from '@renderer/store/blive'
+
+export default {
+  props: {
+    modelValue: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  emits: ['update:modelValue'],
+  setup(props, { emit }) {
+    const t = useI18n()
+
+    const activeTab = ref('plugin')
+    const importing = ref(false)
+    const subscribeResults = ref([])
+    const isShowOnlineImportModal = ref(false)
+    const onlineImportMode = ref('plugin')
+    const onlineUrl = ref('')
+
+    // 插件列表直接读设置项，导入/删除后设置更新会自动刷新
+    const pluginList = computed(() => {
+      try {
+        const list = JSON.parse(appSetting['blive.mfPlugins'])
+        return Array.isArray(list) ? list : []
+      } catch {
+        return []
+      }
+    })
+
+    const handleClose = () => {
+      emit('update:modelValue', false)
+    }
+
+    const handleChangeAllowUpdateAlert = (plugin, enable) => {
+      setMfPluginAllowUpdateAlert(plugin.id, enable)
+    }
+
+    const handleRemove = async(plugin) => {
+      const confirmed = await dialog.confirm({
+        message: t('mf_plugin__remove_tip', { name: plugin.name || plugin.platform }),
+        cancelButtonText: t('cancel_button_text_2'),
+        confirmButtonText: t('confirm_button_text'),
+      })
+      if (!confirmed) return
+      await removeMfPlugin(plugin.id)
+    }
+
+    // 本地导入插件（js 文件）
+    const handleImportLocal = async() => {
+      const result = await showSelectDialog({
+        title: t('mf_plugin__import_file'),
+        properties: ['openFile'],
+        filters: [
+          { name: 'MusicFree Plugin', extensions: ['js'] },
+          { name: 'All Files', extensions: ['*'] },
+        ],
+      })
+      if (result.canceled || !result.filePaths.length) return
+      importing.value = true
+      try {
+        const data = await readFile(result.filePaths[0])
+        const importResult = await importMfPluginCode(data.toString())
+        // 🌟 任务3：同名冲突弹窗中选择"取消"不弹失败提示
+        if (!importResult.success && importResult.msg != 'canceled') {
+          void dialog(t('mf_plugin__import_failed', { message: importResult.msg ?? '' }))
+        }
+      } catch (err) {
+        void dialog(t('mf_plugin__import_failed', { message: err.message }))
+      } finally {
+        importing.value = false
+      }
+    }
+
+    // 本地导入订阅文件（json）
+    const handleImportSubscribeLocal = async() => {
+      const result = await showSelectDialog({
+        title: t('mf_plugin__subscribe_file'),
+        properties: ['openFile'],
+        filters: [
+          { name: 'Subscription File', extensions: ['json'] },
+          { name: 'All Files', extensions: ['*'] },
+        ],
+      })
+      if (result.canceled || !result.filePaths.length) return
+      importing.value = true
+      try {
+        const data = await readFile(result.filePaths[0])
+        const results = await importMfSubscribeText(data.toString())
+        subscribeResults.value = results
+        void dialog(t('mf_plugin__subscribe_result', {
+          success: results.filter(r => r.success).length,
+          failed: results.filter(r => !r.success).length,
+        }))
+      } catch (err) {
+        void dialog(t('mf_plugin__subscribe_import_failed', { message: err.message }))
+      } finally {
+        importing.value = false
+      }
+    }
+
+    const handleShowOnlineImport = (mode) => {
+      onlineImportMode.value = mode
+      onlineUrl.value = ''
+      isShowOnlineImportModal.value = true
+    }
+
+    const handleOnlineImportSubmit = async() => {
+      const url = onlineUrl.value.trim()
+      if (!/^https?:\/\//.test(url)) {
+        onlineUrl.value = ''
+        return
+      }
+      importing.value = true
+      try {
+        if (onlineImportMode.value == 'subscribe') {
+          const results = await importMfSubscribeOnline(url)
+          subscribeResults.value = results
+          isShowOnlineImportModal.value = false
+          void dialog(t('mf_plugin__subscribe_result', {
+            success: results.filter(r => r.success).length,
+            failed: results.filter(r => !r.success).length,
+          }))
+        } else {
+          const result = await importMfPluginOnline(url)
+          if (result.success) {
+            isShowOnlineImportModal.value = false
+          } else if (result.msg != 'canceled') {
+            // 🌟 任务3：同名冲突弹窗中选择"取消"不弹失败提示
+            void dialog(t('mf_plugin__import_failed', { message: result.msg ?? '' }))
+          }
+        }
+      } catch (err) {
+        void dialog(onlineImportMode.value == 'subscribe'
+          ? t('mf_plugin__subscribe_import_failed', { message: err.message })
+          : t('mf_plugin__import_failed', { message: err.message }))
+      } finally {
+        importing.value = false
+      }
+    }
+
+    return {
+      activeTab,
+      importing,
+      subscribeResults,
+      isShowOnlineImportModal,
+      onlineImportMode,
+      onlineUrl,
+      pluginList,
+      handleClose,
+      handleChangeAllowUpdateAlert,
+      handleRemove,
+      handleImportLocal,
+      handleImportSubscribeLocal,
+      handleShowOnlineImport,
+      handleOnlineImportSubmit,
+    }
+  },
+}
+</script>
+
+
+<style lang="less" module>
+@import '@renderer/assets/styles/layout.less';
+
+.main {
+  padding: 15px 8px;
+  max-width: 550px;
+  min-width: 320px;
+  display: flex;
+  flex-flow: column nowrap;
+  min-height: 0;
+  h2 {
+    font-size: 16px;
+    color: var(--color-font);
+    line-height: 1.3;
+    text-align: center;
+  }
+}
+
+.tabs {
+  display: flex;
+  flex-flow: row nowrap;
+  margin: 12px 7px 0;
+  border-bottom: 1px solid var(--color-primary-light-100-alpha-700);
+}
+.tab {
+  flex: none;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 6px 14px;
+  font-size: 14px;
+  color: var(--color-font-label);
+  border-bottom: 2px solid transparent;
+  transition: color .2s ease, border-color .2s ease;
+  &:hover {
+    color: var(--color-font);
+  }
+}
+.tabActive {
+  color: var(--color-primary-font-active);
+  border-bottom-color: var(--color-primary-font-active);
+}
+
+.checkbox {
+  margin-top: 3px;
+  font-size: 14px;
+  opacity: .86;
+}
+
+.content {
+  flex: auto;
+  min-height: 80px;
+  max-height: 100%;
+  margin-top: 15px;
+  padding: 0 7px;
+}
+.listItem {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  transition: background-color 0.2s ease;
+  padding: 15px 10px;
+  border-radius: @radius-border;
+  &:hover {
+    background-color: var(--color-primary-background-hover);
+  }
+  &.active {
+    background-color: var(--color-primary-background-active);
+  }
+  h3 {
+    font-size: 15px;
+    color: var(--color-font);
+    word-break: break-all;
+    span {
+      font-size: 12px;
+      color: var(--color-font-label);
+      margin-left: 6px;
+    }
+  }
+  p {
+    margin-top: 5px;
+    font-size: 12px;
+    color: var(--color-font-label);
+    word-break: break-all;
+  }
+}
+.noitem {
+  height: 100px;
+  font-size: 18px;
+  color: var(--color-font-label);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.listLeft {
+  flex: auto;
+  min-width: 0;
+  display: flex;
+  flex-flow: column nowrap;
+  justify-content: center;
+}
+.listBtn {
+  flex: none;
+  height: 30px;
+  width: 30px;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  svg {
+    width: 60%;
+  }
+}
+
+.subscribeContent {
+  display: flex;
+  flex-flow: column nowrap;
+  min-height: 120px;
+}
+.subscribeTip {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-font-label);
+}
+.subscribeResults {
+  flex: auto;
+  min-height: 0;
+  max-height: 220px;
+  margin-top: 10px;
+  overflow-y: auto;
+}
+.subscribeResultItem {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--color-font);
+}
+.resultMark {
+  flex: none;
+  font-weight: bold;
+}
+.resultOk {
+  color: var(--color-primary);
+}
+.resultFail {
+  color: var(--color-btn-hide);
+}
+.resultName {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resultVersion {
+  flex: none;
+  font-size: 12px;
+  color: var(--color-font-label);
+}
+.resultMsg {
+  flex: auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--color-font-label);
+  word-break: break-all;
+}
+
+.note {
+  padding: 0 7px;
+  margin-top: 15px;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--color-font);
+  p {
+    + p {
+      margin-top: 5px;
+    }
+  }
+}
+.footer {
+  padding: 0 7px;
+  margin-top: 15px;
+  display: flex;
+  flex-flow: row nowrap;
+}
+.footerBtn {
+  flex: auto;
+  height: 36px;
+  line-height: 36px;
+  padding: 0 10px !important;
+  width: 150px;
+  .mixin-ellipsis-1();
+  + .footerBtn {
+    margin-left: 15px;
+  }
+}
+
+.onlineMain {
+  padding: 0 15px;
+  width: 450px;
+  min-width: 280px;
+  display: flex;
+  flex-flow: column nowrap;
+  min-height: 0;
+  h2 {
+    font-size: 13px;
+    color: var(--color-font);
+    line-height: 1.3;
+    word-break: break-all;
+    padding: 15px 0 8px;
+  }
+}
+.onlineInput {
+  padding: 8px 8px;
+}
+.onlineFooter {
+  margin: 20px 0 15px auto;
+}
+.onlineBtn {
+  min-width: 70px;
+  + .onlineBtn {
+    margin-left: 10px;
+  }
+}
+</style>
