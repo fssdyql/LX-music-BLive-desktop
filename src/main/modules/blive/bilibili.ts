@@ -65,6 +65,12 @@ export const getWebCookies = async(): Promise<Array<{ name: string, value: strin
   return cookies.map(c => ({ name: c.name, value: c.value }))
 }
 
+// 🌟 清除内嵌哔哩哔哩网页会话缓存的 Cookie（配合设置页的"清除 Cookie"按钮，防止清除后被自动同步回填）
+export const clearWebCookies = async(): Promise<void> => {
+  const ses = session.fromPartition(BILIBILI_PARTITION)
+  await ses.clearStorageData({ storages: ['cookies'] })
+}
+
 const cookiesToString = (cookies: Array<{ name: string, value: string }>): string => {
   return cookies.map(c => `${c.name}=${c.value}`).join('; ')
 }

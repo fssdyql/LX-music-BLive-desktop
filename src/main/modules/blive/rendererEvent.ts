@@ -78,6 +78,8 @@ export default () => {
       case 'login_status': return bilibili.getLoginStatus()
       case 'room_by_uid': return bilibili.getRoomIdByUid(params.data)
       case 'cookies': return bilibili.getWebCookies()
+      // 🌟 清除内嵌网页会话缓存的 Cookie
+      case 'clear_cookies': return bilibili.clearWebCookies()
       case 'lock_room': bilibili.setRoomLock(params.data ?? null); break
     }
   })

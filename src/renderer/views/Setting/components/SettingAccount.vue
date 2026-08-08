@@ -18,8 +18,9 @@ dd(v-for="item in platforms" :key="item.id")
         | {{ loginStatus[item.id].loggedIn ? ($t('setting__account_status_logged_in') + (loginStatus[item.id].nickname || '')) : $t('setting__account_status_not_logged_in') }}
     //- 🌟 直播隐私模式下 Cookie 以星号显示且只读（防止把星号存回设置），需修改请先关闭隐私模式
     .p
+      //- 🌟 Cookie 防窥模糊：光标不在输入框内时文字高斯模糊遮挡（隐私模式已是星号显示，无需模糊）
       textarea(
-        :class="$style.cookieInput"
+        :class="[$style.cookieInput, !privacyOn && appSetting[item.settingKey] ? $style.blurInput : null]"
         :value="privacyOn ? maskText(appSetting[item.settingKey]) : appSetting[item.settingKey]"
         :placeholder="item.placeholder"
         :readonly="privacyOn"
@@ -284,6 +285,13 @@ export default {
   &::placeholder {
     color: var(--color-font-label);
   }
+}
+
+// 🌟 Cookie 防窥模糊：光标不在输入框内时文字以高斯模糊（约0.8em）遮挡，聚焦后恢复清晰
+// 只模糊文字（color 透明 + text-shadow 扩散），不影响输入框边框与背景
+.blurInput:not(:focus) {
+  color: transparent;
+  text-shadow: 0 0 0.8em var(--color-font);
 }
 
 .qrBox {

@@ -211,6 +211,12 @@ const defaultSetting: LX.AppSetting = {
   'blive.songRequestRecord': false,
   // 🌟 新增：模糊搜索指令（先取搜索联想词再用联想词搜索点歌，留空禁用）
   'blive.fuzzySearchPrefix': '搜歌',
+  // 🌟 新增：精确点歌指令（使用相关度排序的旧版搜索逻辑，支持长歌名拼接，留空禁用）
+  'blive.exactPrefix': '精确点歌',
+  // 🌟 新增：长歌名拼接指令后缀（精确点歌歌名以该后缀结尾时等待下一条弹幕拼接歌名）
+  'blive.appendSuffix': '@',
+  // 🌟 新增：长歌名拼接等待时间（秒）
+  'blive.appendWaitTime': 10,
   // 🌟 新增：撤回点歌指令（撤回自己最近点的一首歌，支持"撤回 歌名"，留空禁用）
   'blive.withdrawPrefix': '撤回',
   // 🌟 新增：撤回成功时重置该用户的点歌冷却

@@ -9,10 +9,12 @@ const defaultOptions = {
   cancelButtonText: '',
   confirmButtonText: '',
   selection: false,
+  // 🌟 是否以 HTML 渲染消息（仅用于软件内部写死的可信文案，如加粗警示）
+  html: false,
 }
 
 export const dialog = function(options) {
-  const { message, showCancel, cancelButtonText, confirmButtonText, teleport, selection } =
+  const { message, showCancel, cancelButtonText, confirmButtonText, teleport, selection, html } =
     Object.assign({}, defaultOptions, typeof options == 'string' ? { message: options } : options || {})
   return new Promise((resolve, reject) => {
     let app = createApp(Dialog, {
@@ -32,6 +34,7 @@ export const dialog = function(options) {
     instance.confirmButtonText = confirmButtonText
     instance.teleport = teleport
     instance.selection = selection
+    instance.html = html
 
     // 挂载
     document.getElementById('container').appendChild(instance.$el)

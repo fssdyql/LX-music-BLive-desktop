@@ -1,6 +1,9 @@
 <template>
   <Modal :show="visible" :close-btn="false" :teleport="teleport" @close="handleCancel" @after-leave="afterLeave">
-    <main class="scroll" :class="[$style.main, { 'select': selection }]">{{ message }}</main>
+    <!-- 🌟 html 模式：渲染消息中的 HTML 标签（仅用于软件内部写死的可信文案，如加粗警示） -->
+    <!-- eslint-disable-next-line vue/no-v-html -->
+    <main v-if="html" class="scroll" :class="[$style.main, { 'select': selection }]" v-html="message" />
+    <main v-else class="scroll" :class="[$style.main, { 'select': selection }]">{{ message }}</main>
     <footer :class="$style.footer">
       <Btn v-if="showCancel" :class="$style.btn" @click="handleCancel">{{ cancelBtnText }}</Btn>
       <Btn :class="$style.btn" @click="handleComfirm">{{ confirmBtnText }}</Btn>
@@ -47,6 +50,7 @@ export default {
       confirmButtonText: '',
       teleport: '#root',
       selection: false,
+      html: false,
     }
   },
   computed: {

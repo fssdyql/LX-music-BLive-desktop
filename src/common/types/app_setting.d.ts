@@ -906,6 +906,21 @@ declare global {
       'blive.fuzzySearchPrefix': string
 
       /**
+       * 🌟 精确点歌指令（使用相关度排序的旧版搜索逻辑，支持长歌名拼接，留空禁用）
+       */
+      'blive.exactPrefix': string
+
+      /**
+       * 🌟 长歌名拼接指令后缀（精确点歌歌名以该后缀结尾时等待下一条弹幕拼接歌名）
+       */
+      'blive.appendSuffix': string
+
+      /**
+       * 🌟 长歌名拼接等待时间（秒）
+       */
+      'blive.appendWaitTime': number
+
+      /**
        * 🌟 撤回点歌指令（撤回自己最近点的一首歌，支持"撤回 歌名"，留空禁用）
        */
       'blive.withdrawPrefix': string

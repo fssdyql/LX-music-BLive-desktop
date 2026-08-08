@@ -1,11 +1,18 @@
 import { autoUpdater } from 'electron-updater'
-import { log } from '@common/utils'
+import { log, isWin } from '@common/utils'
 import { mainOn } from '@common/mainIpc'
 import { isExistWindow, sendEvent } from './index'
 import { WIN_MAIN_RENDERER_EVENT_NAME } from '@common/ipcNames'
 
 autoUpdater.logger = log
 autoUpdater.autoDownload = false
+// 🌟 LX-music-BLive-Desktop 独立更新源：检查更新与自动更新均指向本项目的 GitHub Releases
+// （显式设置 FeedURL，避免旧安装包内打包的 app-update.yml 仍指向上游 lx-music-desktop）
+autoUpdater.setFeedURL({
+  provider: 'github',
+  owner: 'fssdyql',
+  repo: 'LX-music-BLive-desktop',
+})
 // autoUpdater.forceDevUpdateConfig = true
 // autoUpdater.autoDownload = false
 
@@ -124,15 +131,14 @@ export default () => {
 }
 
 const checkUpdate = () => {
-  // 🌟 LX-music-BLive-Desktop 独立分支：无自有更新源（原更新通道指向上游 lx-music-desktop，
-  // 检查更新会误提示"新版本 2.x"并把本软件替换回原版），因此禁用在线更新检查，始终视为已是最新版
-  handleSendEvent({ type: WIN_MAIN_RENDERER_EVENT_NAME.update_not_available, info: { version: process.versions.app } })
-
-  // // 由于集合安装包中不包含win arm版，这将会导致arm版更新失败
-  // if (isWin && process.arch.includes('arm')) {
-  //   handleSendEvent({ type: WIN_MAIN_RENDERER_EVENT_NAME.update_error, info: 'failed' })
-  // } else {
-  //   autoUpdater.autoDownload = global.lx.appSetting['common.tryAutoUpdate']
-  //   void autoUpdater.checkForUpdates()
-  // }
+  // 🌟 LX-music-BLive-Desktop 独立更新源：从本项目的 GitHub Releases 检查并自动更新
+  // 由于集合安装包中不包含win arm版，这将会导致arm版更新失败
+  if (isWin && process.arch.includes('arm')) {
+    handleSendEvent({ type: WIN_MAIN_RENDERER_EVENT_NAME.update_error, info: 'failed' })
+  } else {
+    autoUpdater.autoDownload = global.lx.appSetting['common.tryAutoUpdate']
+    void autoUpdater.checkForUpdates().catch(err => {
+      log.error('[autoUpdate] check update failed', err)
+    })
+  }
 }

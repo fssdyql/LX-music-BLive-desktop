@@ -46,10 +46,11 @@ const options = {
     './licenses',
   ],
   publish: [
+    // 🌟 LX-music-BLive-Desktop 独立更新源：更新检查/自动更新指向本项目仓库
     {
       provider: 'github',
-      owner: 'lyswhut',
-      repo: 'lx-music-desktop',
+      owner: 'fssdyql',
+      repo: 'LX-music-BLive-desktop',
     },
   ],
 }

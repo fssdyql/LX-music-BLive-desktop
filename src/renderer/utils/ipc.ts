@@ -209,7 +209,7 @@ export const onBliveBotStatus = (listener: LX.IpcRendererEventListenerParams<{ s
     rendererOff(BLIVE_EVENT_NAME.bot_status, listener)
   }
 }
-export const onBliveBotEvent = (listener: LX.IpcRendererEventListenerParams<{ type: 'songRequest' | 'skip' | 'notThis' | 'withdraw' | 'log', uid?: string, uname?: string, role?: string, text?: string, privileged?: boolean, fuzzy?: boolean }>): RemoveListener => {
+export const onBliveBotEvent = (listener: LX.IpcRendererEventListenerParams<{ type: 'songRequest' | 'skip' | 'notThis' | 'withdraw' | 'log', uid?: string, uname?: string, role?: string, text?: string, privileged?: boolean, fuzzy?: boolean, exact?: boolean }>): RemoveListener => {
   rendererOn(BLIVE_EVENT_NAME.bot_event, listener)
   return () => {
     rendererOff(BLIVE_EVENT_NAME.bot_event, listener)

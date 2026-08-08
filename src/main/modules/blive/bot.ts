@@ -18,6 +18,8 @@ export interface BotEvent {
   privileged?: boolean
   // 🌟 模糊搜索点歌：渲染进程先取搜索联想词，再用联想词搜索
   fuzzy?: boolean
+  // 🌟 精确点歌：渲染进程使用相关度排序的旧版搜索逻辑
+  exact?: boolean
 }
 
 let biliWS: KeepLiveWS | null = null
@@ -118,8 +120,77 @@ const canSkip = (uid: string, isAdmin: boolean, guardLevel: number): boolean => 
 
 // ============ 弹幕处理 ============
 
+// 🌟 精确点歌-长歌名拼接：uid -> 等待拼接中的点歌信息
+const pendingAppends = new Map<string, {
+  songName: string
+  uname: string
+  isAdmin: boolean
+  guardLevel: number
+  timer: NodeJS.Timeout
+}>()
+
+// 冷却与限额判定通过后发出点歌事件（普通/模糊/精确点歌共用）
+const fireSongRequest = (uid: string, uname: string, isAdmin: boolean, guardLevel: number, songName: string, opts: { fuzzy?: boolean, exact?: boolean } = {}) => {
+  if (!songName) return
+  const role = resolveRole(uid, isAdmin, guardLevel)
+  const conf = getRoleConf(role)
+  const userRec = userRecords.get(uid) ?? { count: 0, lastTime: 0 }
+  const cdLeft = (conf.cd || 0) * 1000 - (Date.now() - userRec.lastTime)
+  if (cdLeft > 0) {
+    emitLog(`[点歌] ${uname} 点歌失败：冷却中（剩余 ${Math.ceil(cdLeft / 1000)} 秒）`)
+    emitObsFail('req-cd', uname, songName, `冷却中(剩余${Math.ceil(cdLeft / 1000)}秒)`)
+    return
+  }
+  if ((queueUidCounts[uid] ?? 0) >= (conf.max || 0)) {
+    emitLog(`[点歌] ${uname} 点歌失败：已达排队上限（${conf.max || 0} 首）`)
+    emitObsFail('req-limit', uname, songName, `已达上限(${conf.max || 0}首)`)
+    return
+  }
+
+  userRec.lastTime = Date.now()
+  userRec.count += 1
+  userRecords.set(uid, userRec)
+
+  emitEvent({ type: 'songRequest', uid, uname, role, text: songName, fuzzy: opts.fuzzy, exact: opts.exact })
+}
+
+// 🌟 精确点歌-长歌名拼接：歌名以拼接后缀结尾时暂存，等待该用户的下一条弹幕拼接歌名
+const startPendingAppend = (uid: string, uname: string, isAdmin: boolean, guardLevel: number, songName: string) => {
+  const setting = getSetting()
+  const waitSec = Math.max(1, parseInt(String(setting['blive.appendWaitTime'])) || 10)
+  const old = pendingAppends.get(uid)
+  if (old) clearTimeout(old.timer)
+  const timer = setTimeout(() => {
+    pendingAppends.delete(uid)
+    // 超时未收到后续弹幕：直接用已拼接的歌名点歌
+    emitLog(`[精确点歌] ${uname} 拼接等待超时，按当前歌名点歌: ${songName}`)
+    fireSongRequest(uid, uname, isAdmin, guardLevel, songName, { exact: true })
+  }, waitSec * 1000)
+  pendingAppends.set(uid, { songName, uname, isAdmin, guardLevel, timer })
+  emitLog(`[精确点歌] ${uname} 触发长歌名拼接，等待下一条弹幕（${waitSec} 秒）...`)
+}
+
 const handleDanmaku = (msg: string, uid: string, uname: string, isAdmin: boolean, guardLevel: number) => {
   const setting = getSetting()
+
+  // 🌟 精确点歌-长歌名拼接：该用户处于拼接等待中 —— 任意弹幕内容拼接到歌名末尾
+  const pending = pendingAppends.get(uid)
+  if (pending) {
+    clearTimeout(pending.timer)
+    pendingAppends.delete(uid)
+    const apSuffix = (setting['blive.appendSuffix'] ?? '@').trim() || '@'
+    const part = msg.trim()
+    if (part.endsWith(apSuffix)) {
+      // 这条弹幕结尾还有拼接后缀 → 拼接后继续等待下一条弹幕
+      pending.songName += part.slice(0, part.length - apSuffix.length).trim()
+      startPendingAppend(uid, pending.uname, pending.isAdmin, pending.guardLevel, pending.songName)
+    } else {
+      const songName = pending.songName + part
+      emitLog(`[精确点歌] ${uname} 拼接完成: ${songName}`)
+      fireSongRequest(uid, pending.uname, pending.isAdmin, pending.guardLevel, songName, { exact: true })
+    }
+    return
+  }
 
   // 🌟 弹幕关键词过滤 —— 命中任一关键词的弹幕直接忽略
   const dkws = parseJson<string[]>(setting['blive.danmakuKeywords'], []).filter(Boolean)
@@ -154,12 +225,17 @@ const handleDanmaku = (msg: string, uid: string, uname: string, isAdmin: boolean
     return
   }
 
-  // 🌟 模糊搜索点歌（默认"搜歌"）—— 渲染进程先取联想词再搜索；留空禁用
+  // 🌟 精确点歌（默认"精确点歌"）/ 模糊搜索点歌（默认"搜歌"）/ 普通点歌 —— 按指令前缀匹配（更长的前缀优先）
+  const exKw = (setting['blive.exactPrefix'] ?? '').trim()
   const fzKw = (setting['blive.fuzzySearchPrefix'] ?? '').trim()
   const prefix = setting['blive.commandPrefix'] || '点歌'
   let fuzzy = false
+  let exact = false
   let songName = ''
-  if (fzKw && msg.startsWith(fzKw) && (!msg.startsWith(prefix) || fzKw.length > prefix.length)) {
+  if (exKw && msg.startsWith(exKw) && (!msg.startsWith(prefix) || exKw.length > prefix.length) && (!fzKw || !msg.startsWith(fzKw) || exKw.length > fzKw.length)) {
+    exact = true
+    songName = msg.substring(exKw.length).trim()
+  } else if (fzKw && msg.startsWith(fzKw) && (!msg.startsWith(prefix) || fzKw.length > prefix.length)) {
     fuzzy = true
     songName = msg.substring(fzKw.length).trim()
   } else if (msg.startsWith(prefix)) {
@@ -169,27 +245,16 @@ const handleDanmaku = (msg: string, uid: string, uname: string, isAdmin: boolean
   }
   if (!songName) return
 
-  // 冷却与限额判定
-  const role = resolveRole(uid, isAdmin, guardLevel)
-  const conf = getRoleConf(role)
-  const userRec = userRecords.get(uid) ?? { count: 0, lastTime: 0 }
-  const cdLeft = (conf.cd || 0) * 1000 - (Date.now() - userRec.lastTime)
-  if (cdLeft > 0) {
-    emitLog(`[点歌] ${uname} 点歌失败：冷却中（剩余 ${Math.ceil(cdLeft / 1000)} 秒）`)
-    emitObsFail('req-cd', uname, songName, `冷却中(剩余${Math.ceil(cdLeft / 1000)}秒)`)
-    return
-  }
-  if ((queueUidCounts[uid] ?? 0) >= (conf.max || 0)) {
-    emitLog(`[点歌] ${uname} 点歌失败：已达排队上限（${conf.max || 0} 首）`)
-    emitObsFail('req-limit', uname, songName, `已达上限(${conf.max || 0}首)`)
-    return
+  // 🌟 精确点歌-长歌名拼接：歌名以拼接后缀结尾 → 暂不点歌，等待该用户的下一条弹幕拼接
+  if (exact) {
+    const apSuffix = (setting['blive.appendSuffix'] ?? '@').trim() || '@'
+    if (songName.endsWith(apSuffix)) {
+      startPendingAppend(uid, uname, isAdmin, guardLevel, songName.slice(0, songName.length - apSuffix.length).trim())
+      return
+    }
   }
 
-  userRec.lastTime = Date.now()
-  userRec.count += 1
-  userRecords.set(uid, userRec)
-
-  emitEvent({ type: 'songRequest', uid, uname, role, text: songName, fuzzy })
+  fireSongRequest(uid, uname, isAdmin, guardLevel, songName, { fuzzy, exact })
 }
 
 // ============ 连接管理 ============
@@ -281,6 +346,9 @@ export const disconnect = () => {
   } catch {}
   biliWS = null
   userRecords.clear()
+  // 🌟 清理精确点歌的拼接等待定时器
+  for (const pending of pendingAppends.values()) clearTimeout(pending.timer)
+  pendingAppends.clear()
   emitStatus('disconnected')
 }
 

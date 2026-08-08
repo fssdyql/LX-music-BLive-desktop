@@ -13,6 +13,11 @@ dd
         span.select {{ commit_id }}
       .p.small(v-if="commit_date") {{ $t('setting__update_commit_date') }}{{ commit_date }}
 
+    //- 🌟 更新链接：软件项目地址（可前往下载最新版本）
+    .p.small.gap-top
+      | {{ $t('setting__update_project_link') }}
+      span.hover.underline(:aria-label="$t('setting__click_open')" @click="openUrl('https://github.com/fssdyql/LX-music-BLive-desktop')") https://github.com/fssdyql/LX-music-BLive-desktop
+
     .p.small.gap-top
       | {{ $t('setting__update_latest_label') }}{{ versionInfo.newVersion && versionInfo.newVersion.version != '0.0.0' ? versionInfo.newVersion.version : $t('setting__update_unknown') }}
     .p.small(v-if="downloadProgress" style="line-height: 1.5;")
@@ -39,6 +44,7 @@ import { dateFormat, sizeFormate } from '@common/utils/common'
 import { openDevTools } from '@renderer/utils/ipc'
 import { useI18n } from '@renderer/plugins/i18n'
 import { appSetting, updateSetting } from '@renderer/store/setting'
+import { openUrl } from '@common/utils/electron'
 
 export default {
   name: 'SettingUpdate',
@@ -79,6 +85,7 @@ export default {
     return {
       versionInfo,
       downloadProgress,
+      openUrl,
       handleOpenDevTools,
       showUpdateModal,
       appSetting,

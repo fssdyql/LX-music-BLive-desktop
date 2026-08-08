@@ -21,7 +21,10 @@ dd(v-if="appSetting['blive.enable']" :aria-label="$t('setting__blive_room_tip')"
       base-input(:class="$style.input" :type="privacyInputType" :model-value="appSetting['blive.anchorUid']" :placeholder="$t('setting__blive_anchor_uid')" @update:model-value="setAnchorUid")
     .gap-top(:class="$style.row")
       span(:class="$style.label") {{ $t('setting__blive_cookie') }}
-      base-input(:class="$style.inputLarge" :type="privacyInputType" :model-value="appSetting['blive.cookie']" :placeholder="$t('setting__blive_cookie_tip')" @update:model-value="setCookie")
+      //- 🌟 Cookie 防窥模糊：光标不在输入框内时文字高斯模糊遮挡（隐私模式已是星号显示，无需模糊）
+      base-input(:class="[$style.inputLarge, cookieBlurOn ? $style.blurInput : null]" :type="privacyInputType" :model-value="appSetting['blive.cookie']" :placeholder="$t('setting__blive_cookie_tip')" @update:model-value="setCookie")
+      //- 🌟 清除缓存的 Cookie（配置 + 内嵌网页会话一并清除）
+      base-btn.btn(min @click="clearCookie") {{ $t('setting__blive_cookie_clear') }}
 dd(v-if="appSetting['blive.enable']")
   h3#blive_command {{ $t('setting__blive_command_title') }}
   div
@@ -33,6 +36,15 @@ dd(v-if="appSetting['blive.enable']")
       span(:class="$style.label") {{ $t('setting__blive_fuzzy_prefix') }}
       base-input(:class="$style.input" :model-value="appSetting['blive.fuzzySearchPrefix']" :placeholder="$t('setting__blive_fuzzy_prefix_tip')" @update:model-value="setFuzzyPrefix")
     .gap-top.p.small(:class="$style.tipText") {{ $t('setting__blive_fuzzy_tip') }}
+    //- 🌟 精确点歌指令：使用相关度排序的旧版搜索逻辑，支持长歌名拼接（留空禁用）
+    .gap-top(:class="$style.row")
+      span(:class="$style.label") {{ $t('setting__blive_exact_prefix') }}
+      base-input(:class="$style.input" :model-value="appSetting['blive.exactPrefix']" :placeholder="$t('setting__blive_exact_prefix_tip')" @update:model-value="setExactPrefix")
+      span(:class="$style.label") {{ $t('setting__blive_append_suffix') }}
+      base-input(:class="$style.inputNum" :model-value="appSetting['blive.appendSuffix']" @update:model-value="setAppendSuffix")
+      span(:class="$style.label") {{ $t('setting__blive_append_wait_time') }}
+      base-input(:class="$style.inputNum" type="number" :model-value="appSetting['blive.appendWaitTime']" @update:model-value="setNumberSetting('blive.appendWaitTime', $event)")
+    .gap-top.p.small(:class="$style.tipText") {{ $t('setting__blive_exact_tip') }}
     .gap-top(:class="$style.row")
       span(:class="$style.label") {{ $t('setting__blive_skip_prefix') }}
       base-input(:class="$style.input" :model-value="appSetting['blive.skipPrefix']" :placeholder="$t('setting__blive_skip_prefix')" @update:model-value="setSkipPrefix")
@@ -176,7 +188,8 @@ dd(v-if="appSetting['blive.enable']")
 import { ref, computed } from '@common/utils/vueTools'
 import { useI18n } from '@renderer/plugins/i18n'
 import { appSetting, updateSetting } from '@renderer/store/setting'
-import { bliveState } from '@renderer/store/blive'
+import { bliveState, addLog } from '@renderer/store/blive'
+import { sendBliveBilibiliApi } from '@renderer/utils/ipc'
 import music from '@renderer/utils/musicSdk'
 import { openUrl } from '@common/utils/electron'
 import { debounce } from '@common/utils'
@@ -211,12 +224,15 @@ export default {
 
     // ==================== 🌟 直播隐私模式 ====================
     const privacyInputType = computed(() => appSetting['blive.privacyMode'] ? 'password' : 'text')
-    // 首次填写直播间信息时提示一次是否开启隐私模式
+    // 🌟 Cookie 防窥模糊：未开隐私模式且已有 Cookie 内容时生效（隐私模式本就以星号显示）
+    const cookieBlurOn = computed(() => !appSetting['blive.privacyMode'] && !!appSetting['blive.cookie'])
+    // 首次填写直播间信息时提示一次是否开启隐私模式（附加粗的信息泄露危害警示）
     const maybePromptPrivacy = (value) => {
       if (!value || appSetting['blive.privacyPrompted']) return
       updateSetting({ 'blive.privacyPrompted': true })
       void dialog.confirm({
-        message: t('setting__blive_privacy_prompt'),
+        message: `${t('setting__blive_privacy_prompt')}\n\n<strong>${t('setting__blive_privacy_prompt_danger')}</strong>`,
+        html: true,
         cancelButtonText: t('setting__blive_privacy_prompt_no'),
         confirmButtonText: t('setting__blive_privacy_prompt_yes'),
       }).then(confirmed => {
@@ -237,6 +253,21 @@ export default {
       updateSetting({ 'blive.cookie': value.trim() })
       maybePromptPrivacy(value.trim())
     }, 500)
+    // 🌟 清除缓存的 Cookie：同时清空配置项与内嵌哔哩哔哩网页会话的 Cookie（防止被自动同步回填）
+    const clearCookie = async() => {
+      const confirmed = await dialog.confirm({
+        message: t('setting__blive_cookie_clear_confirm'),
+        cancelButtonText: t('btn_cancel'),
+        confirmButtonText: t('btn_confirm'),
+      })
+      if (!confirmed) return
+      updateSetting({ 'blive.cookie': '' })
+      await sendBliveBilibiliApi({ action: 'clear_cookies' }).catch(() => {})
+      bliveState.loginInfo.isLogin = false
+      bliveState.loginInfo.uname = ''
+      bliveState.loginInfo.mid = ''
+      addLog(t('setting__blive_cookie_cleared'))
+    }
     // 🌟 撤回指令（允许留空 = 禁用撤回功能）
     const setWithdrawPrefix = debounce(value => {
       updateSetting({ 'blive.withdrawPrefix': value.trim() })
@@ -247,6 +278,14 @@ export default {
     // 🌟 模糊搜索指令（允许留空 = 禁用模糊搜索）
     const setFuzzyPrefix = debounce(value => {
       updateSetting({ 'blive.fuzzySearchPrefix': value.trim() })
+    }, 500)
+    // 🌟 精确点歌指令（允许留空 = 禁用精确点歌）
+    const setExactPrefix = debounce(value => {
+      updateSetting({ 'blive.exactPrefix': value.trim() })
+    }, 500)
+    // 🌟 长歌名拼接指令后缀（留空恢复默认 @）
+    const setAppendSuffix = debounce(value => {
+      updateSetting({ 'blive.appendSuffix': value.trim() || '@' })
     }, 500)
     const setSkipPrefix = debounce(value => {
       updateSetting({ 'blive.skipPrefix': value.trim() })
@@ -450,11 +489,15 @@ export default {
       setRoomId,
       setAnchorUid,
       setCookie,
+      clearCookie,
       setCommandPrefix,
       setFuzzyPrefix,
+      setExactPrefix,
+      setAppendSuffix,
       setSkipPrefix,
       setWithdrawPrefix,
       privacyInputType,
+      cookieBlurOn,
       customThemeNameInput,
       dom_styleFileInput,
       obsThemeList,
@@ -509,6 +552,12 @@ export default {
 }
 .inputLarge {
   width: 320px;
+}
+// 🌟 Cookie 防窥模糊：光标不在输入框内时文字以高斯模糊（约0.8em）遮挡，聚焦后恢复清晰
+// 只模糊文字（color 透明 + text-shadow 扩散），不影响输入框边框与背景
+.blurInput:not(:focus) {
+  color: transparent;
+  text-shadow: 0 0 0.8em var(--color-button-font);
 }
 .inputNum {
   width: 70px;

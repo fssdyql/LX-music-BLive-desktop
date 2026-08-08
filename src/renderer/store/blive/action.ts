@@ -75,34 +75,57 @@ const broadcastAlert = (data: { type: string, user: string, song: string, reason
 
 // ==================== 搜索（LX 模式 / MF 模式） ====================
 
-// LX 模式各平台优先级（同相似度时优先取音源质量更稳的平台）
+// LX 模式各平台优先级（多平台合并结果时优先取音源质量更稳的平台）
 const SOURCE_PRIORITY: Record<string, number> = { tx: 5, wy: 4, kg: 3, kw: 2, mg: 1 }
 
-// LX 模式：并发搜索所有内置源，按 相似度 + 平台优先级 排序
-const searchLxMusic = async(keyword: string): Promise<LX.Music.MusicInfo[]> => {
-  // 🌟 点歌来源过滤：仅使用勾选的源（空数组 = 全部源）
-  const allowedSources = parseJson<string[]>(appSetting['blive.songRequestSources'], [])
-  const tasks: Array<Promise<any[]>> = []
-  for (const source of music.sources) {
-    if (allowedSources.length && !allowedSources.includes(source.id)) continue
-    const sdk = music[source.id as LX.OnlineSource]
-    if (!sdk?.musicSearch?.search) continue
-    tasks.push(
-      sdk.musicSearch.search(keyword, 1, 10)
-        .then((data: { list: any[] }) => data.list ?? [])
-        .catch(() => []),
-    )
-  }
-  const results = await Promise.all(tasks)
+// 🌟 旧版排序逻辑（精确点歌用）：按 相似度 + 平台优先级 重排全部结果
+const sortByRelevance = (list: LX.Music.MusicInfo[], keyword: string): LX.Music.MusicInfo[] => {
   const arr: Array<{ num: number, data: LX.Music.MusicInfo }> = []
-  for (const item of results.flat()) {
-    const info = markRaw(toNewMusicInfo(item)) as LX.Music.MusicInfo
+  for (const info of list) {
     sortInsert(arr, {
       num: similar(keyword, `${info.name} ${info.singer}`) + (SOURCE_PRIORITY[info.source] ?? 0) * 0.01,
       data: info,
     })
   }
   return arr.map(i => i.data).reverse()
+}
+
+// LX 模式：并发搜索所有内置源
+// - 普通点歌：完全保持各平台自身返回的搜索结果顺序（与软件内直接搜索一致），
+//   多平台勾选时按结果名次交错合并（各平台第1名在前，同名次按平台优先级）
+// - 精确点歌：使用旧版逻辑，按 相似度 + 平台优先级 重排
+const searchLxMusic = async(keyword: string, exact = false): Promise<LX.Music.MusicInfo[]> => {
+  // 🌟 点歌来源过滤：仅使用勾选的源（空数组 = 全部源）
+  const allowedSources = parseJson<string[]>(appSetting['blive.songRequestSources'], [])
+  const tasks: Array<{ id: string, promise: Promise<any[]> }> = []
+  for (const source of music.sources) {
+    if (allowedSources.length && !allowedSources.includes(source.id)) continue
+    const sdk = music[source.id as LX.OnlineSource]
+    if (!sdk?.musicSearch?.search) continue
+    tasks.push({
+      id: source.id,
+      promise: sdk.musicSearch.search(keyword, 1, 10)
+        .then((data: { list: any[] }) => data.list ?? [])
+        .catch(() => []),
+    })
+  }
+  const results = await Promise.all(tasks.map(async t => ({
+    id: t.id,
+    list: (await t.promise).map(item => markRaw(toNewMusicInfo(item)) as LX.Music.MusicInfo),
+  })))
+
+  if (exact) return sortByRelevance(results.flatMap(r => r.list), keyword)
+
+  // 🌟 普通点歌：不做相关度重排。平台按优先级排序后，逐名次交错合并各平台结果
+  results.sort((a, b) => (SOURCE_PRIORITY[b.id] ?? 0) - (SOURCE_PRIORITY[a.id] ?? 0))
+  const merged: LX.Music.MusicInfo[] = []
+  const maxLen = Math.max(0, ...results.map(r => r.list.length))
+  for (let i = 0; i < maxLen; i++) {
+    for (const r of results) {
+      if (i < r.list.length) merged.push(r.list[i])
+    }
+  }
+  return merged
 }
 
 // MF 模式：把插件搜索结果包装成伪 MusicInfo（source 按 local 处理，原始数据存于 meta.mfSong）
@@ -131,14 +154,15 @@ export const createMFMusicInfo = (item: any): LX.Music.MusicInfo => {
   }) as unknown as LX.Music.MusicInfo
 }
 
-const searchMfMusic = async(keyword: string): Promise<LX.Music.MusicInfo[]> => {
+const searchMfMusic = async(keyword: string, exact = false): Promise<LX.Music.MusicInfo[]> => {
   // 🌟 点歌来源过滤：MF 模式下按插件平台过滤（配置项形如 mf__<platform>）
   const allowedSources = parseJson<string[]>(appSetting['blive.songRequestSources'], [])
     .filter(s => s.startsWith('mf__')).map(s => s.replace(/^mf__/, ''))
   let results = await sendBliveMfAction<any[]>({ action: 'search', data: keyword })
   if (allowedSources.length) results = results.filter(item => allowedSources.includes(String(item._platform)))
-  // 🌟 任务7：MF 源点歌不再按相关度重排，直接沿用插件返回的搜索结果顺序
-  return results.map(createMFMusicInfo)
+  const list = results.map(createMFMusicInfo)
+  // 🌟 精确点歌使用旧版逻辑（按相关度重排）；普通点歌直接沿用插件返回的搜索结果顺序
+  return exact ? sortByRelevance(list, keyword) : list
 }
 
 // 🌟 任务5：模糊搜索 —— 依次尝试各内置源的搜索联想词接口，取第一个联想词；全部失败时返回原词
@@ -300,9 +324,9 @@ const updatePlayingRequest = () => {
 
 // ==================== 点歌 / 切歌 / 不是这首 ====================
 
-const searchRequestMusic = async(songName: string): Promise<LX.Music.MusicInfo[]> => {
+const searchRequestMusic = async(songName: string, exact = false): Promise<LX.Music.MusicInfo[]> => {
   switch (appSetting['blive.mode']) {
-    case 'mf': return searchMfMusic(songName)
+    case 'mf': return searchMfMusic(songName, exact)
     case 'dual': {
       // 🌟 任务6：双框架下"点歌来源"设置项要生效——按所选来源决定搜索哪些框架
       const allowed = parseJson<string[]>(appSetting['blive.songRequestSources'], [])
@@ -310,22 +334,22 @@ const searchRequestMusic = async(songName: string): Promise<LX.Music.MusicInfo[]
       const hasLx = allowed.some(s => !s.startsWith('mf__'))
       // 未勾选任何来源 = 使用全部：MF 优先，无结果回退 LX 内置源
       if (!allowed.length) {
-        const list = await searchMfMusic(songName).catch(() => [])
+        const list = await searchMfMusic(songName, exact).catch(() => [])
         if (list.length) return list
-        return searchLxMusic(songName)
+        return searchLxMusic(songName, exact)
       }
       // 已勾选来源：仅搜索被选中的框架并合并结果（MF 在前，保持各自返回顺序）
       const tasks: Array<Promise<LX.Music.MusicInfo[]>> = []
-      if (hasMf) tasks.push(searchMfMusic(songName).catch(() => []))
-      if (hasLx) tasks.push(searchLxMusic(songName).catch(() => []))
+      if (hasMf) tasks.push(searchMfMusic(songName, exact).catch(() => []))
+      if (hasLx) tasks.push(searchLxMusic(songName, exact).catch(() => []))
       const results = await Promise.all(tasks)
       return results.flat()
     }
-    default: return searchLxMusic(songName)
+    default: return searchLxMusic(songName, exact)
   }
 }
 
-export const handleSongRequest = async(uid: string, uname: string, role: string, songName: string, fuzzy = false) => {
+export const handleSongRequest = async(uid: string, uname: string, role: string, songName: string, fuzzy = false, exact = false) => {
   // 🌟 任务5：模糊搜索点歌 —— 先取搜索联想词，命中则用联想词作为搜索关键词
   if (fuzzy) {
     const suggested = await getFuzzyKeyword(songName)
@@ -336,12 +360,12 @@ export const handleSongRequest = async(uid: string, uname: string, role: string,
       addLog(`[模糊搜索] "${songName}" 未获取到联想词，按原词搜索`)
     }
   }
-  addLog(`[弹幕点歌][${role}] ${uname}: ${songName}`)
+  addLog(`[弹幕点歌][${role}]${exact ? '[精确]' : ''} ${uname}: ${songName}`)
   broadcastAlert({ type: 'add', user: uname, song: songName })
 
   let candidates: LX.Music.MusicInfo[] = []
   try {
-    candidates = await searchRequestMusic(songName)
+    candidates = await searchRequestMusic(songName, exact)
   } catch (err: any) {
     addLog(`[系统] 搜索失败: ${err.message as string}`)
   }
@@ -819,7 +843,7 @@ export const initBlive = () => {
     if (!appSetting['blive.enable']) return
     switch (params.type) {
       case 'songRequest':
-        void handleSongRequest(params.uid ?? '', params.uname ?? '', params.role ?? '', params.text ?? '', !!params.fuzzy)
+        void handleSongRequest(params.uid ?? '', params.uname ?? '', params.role ?? '', params.text ?? '', !!params.fuzzy, !!params.exact)
         break
       case 'skip':
         void handleSkip(params.uname ?? '')

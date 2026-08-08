@@ -4,11 +4,19 @@
 
 <p align="center">一个基于 Electron & Vue 开发的音乐软件，在 <a href="https://github.com/lyswhut/lx-music-desktop">LX Music 桌面版</a> 的基础上加入了 <b>B 站直播间弹幕点歌</b>、<b>MusicFree 插件框架</b>、<b>五平台账号登录</b> 等大量增强功能</p>
 
+<p align="center">
+  <a href="https://github.com/fssdyql/LX-music-BLive-desktop/releases"><img src="https://img.shields.io/github/v/release/fssdyql/LX-music-BLive-desktop?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC" alt="release"></a>
+  <a href="https://github.com/fssdyql/LX-music-BLive-desktop/releases"><img src="https://img.shields.io/github/downloads/fssdyql/LX-music-BLive-desktop/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F" alt="downloads"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="license"></a>
+</p>
+
 ---
 
 ## 说明
 
 本项目是 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop) 的第三方增强版本，保留原版全部功能，并整合了 [ikun-music-desktop](https://github.com/Huibq/ikun-music-desktop) 的更高音质支持。
+
+> **⚠️ 本软件完全免费且永久免费！** 如果你是付费购买得到的本软件，说明你遇到了倒卖的骗子，请立即差评退款并举报商家！本软件没有客服，也没有微信公众号之类的所谓「官方账号」，谨防被骗！
 
 所用技术栈：
 
@@ -17,10 +25,16 @@
 
 已支持的平台：
 
-- Windows 7 及以上
-- Linux / macOS（继承自上游，未充分测试）
+- Windows 7 及以上（目前仅构建并测试了 Windows x64 版）
+- Linux / macOS（继承自上游，未充分测试，暂不提供构建）
 
 数据存储目录为 `%APPDATA%/lx-blive-desktop`，与官方版（`%APPDATA%/lx-music-desktop`）**相互独立，可共存安装、互不影响**。
+
+## 📥 下载安装
+
+前往 [Releases 发布页](https://github.com/fssdyql/LX-music-BLive-desktop/releases) 下载最新版安装包。
+
+软件内置更新检查与自动更新（设置 → 软件更新），更新源即本仓库的 Releases。
 
 ## ✨ 相比原版的新增功能
 
@@ -28,8 +42,10 @@
 
 启用后播放列表分为**默认歌单**与**点歌歌单**，点歌歌单优先播放，并显示专属"直播间"标签页。
 
-- **弹幕点歌指令**：观众发送弹幕即可点歌，指令前缀可自定义
-  - 点歌：`点歌 歌名`
+- **弹幕点歌指令**：观众发送弹幕即可点歌，指令前缀均可自定义
+  - 点歌：`点歌 歌名`（按各平台自身搜索结果排序，与软件内直接搜索一致，第一个结果即最优匹配）
+  - 精确点歌：`精确点歌 歌名`（按相关度重排全部平台结果，适合用完整歌名精确匹配）
+  - **长歌名拼接**：歌名超过弹幕字数限制时，用 `精确点歌 歌名前半@` 触发拼接，在等待时间内（默认 10 秒）发送的下一条弹幕会自动拼接到歌名末尾；若那条弹幕结尾仍带 `@` 则继续等待拼接，可将任意多条弹幕拼成完整歌名（后缀与等待时间均可自定义）
   - 模糊搜歌：`搜歌 关键词`（先获取搜索联想词再点歌，记不清歌名也能点）
   - 切歌、撤回（`撤回` 撤回自己最近点的歌 / `撤回 歌名` 撤回指定歌）
   - "不是这首"：一键换下一个候选搜索结果，可设最大切换次数
@@ -38,7 +54,10 @@
 - **点歌来源**：可勾选点歌时允许使用的音源（LX 内置源 / MF 插件），支持多选
 - **播放行为**：点歌歌单为空时自动回落播放默认歌单；也可设置点歌播完自动停止
 - **OBS 挂件**：本地 HTTP 服务提供**点歌列表挂件**与**歌词挂件**（支持翻译 / 罗马音 / 逐字歌词），内置多种样式，支持保存自定义样式、导入导出样式包（JSON），另有"融合紧凑"四合一挂件
-- **直播隐私模式**：开启后界面上的 Cookie、主播 UID、直播间号等敏感内容以星号显示，防止直播时泄露；填写直播间信息时会自动提示开启
+- **直播隐私保护**：
+  - **直播隐私模式**：开启后界面上的 Cookie、主播 UID、直播间号等敏感内容以星号显示；填写直播间信息时会自动弹窗提示开启（附信息泄露风险警示）
+  - **Cookie 防窥模糊**：所有 Cookie 输入框在光标未聚焦时文字自动高斯模糊遮挡，点进输入框才显示内容
+  - **Cookie 一键清除**：直播间设置内可一键清除已缓存的 Cookie（含内嵌网页登录状态）
 - **直播间页**：软件内嵌 B 站直播间页面，可直接登录 B 站、自动定位直播间号，Cookie 自动同步到点歌服务，无需手动抓取
 
 <p><img width="100%" src="./doc/images/blive-page.png" alt="直播间页"></p>
@@ -54,7 +73,7 @@
 - **LX 音源多选**：自定义音源插件可勾选多个，两种取源策略：
   - **竞速模式**：并发请求所有已启用的源，取最快返回的结果
   - **质量优先**：按勾选顺序依次尝试，取音质最高的结果
-    
+
     <p><img width="100%" src="./doc/images/source-settings.png" alt="插件设置"></p>
 
 ### 👤 账号登录（五平台）
@@ -62,7 +81,7 @@
 支持 网易云 / QQ音乐 / 酷狗 / 酷我 / 咪咕 五个平台的账号登录：
 
 - **一键登录**：软件内嵌各平台官方登录页（含扫码），登录后自动提取 Cookie
-- **手动填写 Cookie**：也可直接粘贴 Cookie 使用
+- **手动填写 Cookie**：也可直接粘贴 Cookie 使用（输入框带防窥模糊保护）
 - 登录后可**使用自己的账号权益获取音乐**
 - 可**同步账号收藏的歌单**到软件
 
@@ -94,6 +113,10 @@ npm run pack:win # 打包 Windows 版
 ```
 
 更多说明请参阅上游文档：<https://lyswhut.github.io/lx-music-doc/desktop/use-source-code>
+
+## 反馈与交流
+
+遇到问题欢迎提交 [Issues](https://github.com/fssdyql/LX-music-BLive-desktop/issues)。
 
 ## 致谢
 

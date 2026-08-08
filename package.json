@@ -1,6 +1,6 @@
 {
   "name": "lx-music-blive-desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "LX-music-BLive-Desktop：一个免费的直播间弹幕点歌音乐助手，基于洛雪音乐助手（lx-music-desktop）二次开发",
   "main": "./dist/main.js",
   "scripts": {

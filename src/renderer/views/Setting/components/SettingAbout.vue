@@ -2,7 +2,8 @@
 dt#about {{ $t('setting__about') }}
 dd
   .p.small
-    strong LX-music-BLive-Desktop
+    //- 🌟 软件名可直接点击跳转到项目地址
+    strong.hover.underline(:aria-label="$t('setting__click_open')" @click="openUrl('https://github.com/fssdyql/LX-music-BLive-desktop')") LX-music-BLive-Desktop
     | &nbsp;是基于&nbsp;
     span.hover.underline(:aria-label="$t('setting__click_open')" @click="openUrl('https://github.com/lyswhut/lx-music-desktop#readme')") 落雪无痕（lyswhut）开源的洛雪音乐助手（lx-music-desktop）
     | &nbsp;二次开发的直播间弹幕点歌软件，在此感谢原作者的开源工作。
@@ -23,6 +24,11 @@ dd
     | ，协议的在线版本在
     strong.hover.underline(:aria-label="$t('setting__click_open')" @click="openUrl('https://github.com/lyswhut/lx-music-desktop#%E9%A1%B9%E7%9B%AE%E5%8D%8F%E8%AE%AE')") 这里
     | 。
+  br
+
+  .p.small
+    | 项目地址：
+    span.hover.underline(:aria-label="$t('setting__click_open')" @click="openUrl('https://github.com/fssdyql/LX-music-BLive-desktop')") https://github.com/fssdyql/LX-music-BLive-desktop
   br
 
   .p.small
