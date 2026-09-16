@@ -3,6 +3,7 @@ import { app, session } from 'electron'
 import https from 'node:https'
 
 export const BILIBILI_PARTITION = 'persist:bilibili'
+export const DOUYIN_PARTITION = 'persist:douyin'
 
 // ============ 直播间页导航锁 ============
 // undefined = 跟随设置（已配置直播间号即锁定），null = 显式解锁（重新登录时用）
@@ -25,11 +26,19 @@ export const registerWebviewGuard = () => {
   isGuardRegistered = true
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() != 'webview') return
-    if (contents.session != session.fromPartition(BILIBILI_PARTITION)) return
+    const partition = contents.session == session.fromPartition(BILIBILI_PARTITION)
+      ? BILIBILI_PARTITION
+      : contents.session == session.fromPartition(DOUYIN_PARTITION) ? DOUYIN_PARTITION : null
+    if (!partition) return
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    if (partition != BILIBILI_PARTITION) return
     contents.on('will-navigate', (event, url) => {
       const roomId = getLockedRoomId()
-      if (roomId && !url.startsWith(`https://live.bilibili.com/${roomId}`)) event.preventDefault()
+      if (!roomId) return
+      // 登录页（含扫码登录后的跳转）始终放行，否则"重新登录"按钮会失效
+      if (/^https:\/\/(?:[\w-]+\.)*bilibili\.com\/(?:login|passport)/.test(url)) return
+      // 用路径段精确匹配房间号，避免 123 匹配到 123456
+      if (!new RegExp(`^https://live\\.bilibili\\.com/${roomId}(?:[/?#]|$)`).test(url)) event.preventDefault()
     })
     contents.on('will-redirect', (event, url) => {
       // 服务端重定向放宽到直播间域内（短房间号会被重定向到真实房间号）
@@ -59,10 +68,26 @@ const httpGet = async(url: string, headers: Record<string, string>): Promise<any
 }
 
 // 读取内嵌哔哩哔哩网页的登录 Cookie（JSON 数组格式，与 LX-BLive 的 cookie 格式兼容）
+// 注意：不能给 cookies.get 传裸域名过滤 —— 站点的 Cookie 多以 `.bilibili.com` 落库，
+// 传 'bilibili.com' 会全部匹配不到（同 winMain/rendererEvent/accountLogin.ts 的做法）。
 export const getWebCookies = async(): Promise<Array<{ name: string, value: string }>> => {
   const ses = session.fromPartition(BILIBILI_PARTITION)
-  const cookies = await ses.cookies.get({ domain: 'bilibili.com' })
-  return cookies.map(c => ({ name: c.name, value: c.value }))
+  // account 子域名（passport/account/message 等）也要一并取回，否则登录态不完整
+  const domains = ['bilibili.com', 'passport.bilibili.com', 'account.bilibili.com', 'message.bilibili.com', 'api.bilibili.com', 'live.bilibili.com']
+  const tasks = [ses.cookies.get({})]
+  for (const domain of domains) tasks.push(ses.cookies.get({ domain }).catch(() => [] as Electron.Cookie[]))
+  const lists = await Promise.all(tasks)
+  const map = new Map<string, { name: string, value: string }>()
+  for (const list of lists) {
+    for (const c of list ?? []) {
+      const d = (c.domain ?? '').replace(/^\./, '')
+      if (d != 'bilibili.com' && !d.endsWith('.bilibili.com')) continue
+      // 同名 Cookie 以先出现的（更精确域）为准
+      if (!map.has(c.name)) map.set(c.name, { name: c.name, value: c.value })
+    }
+  }
+  // 排序保证同一份 Cookie 集合每次序列化结果一致（渲染层据此判断是否需要回写）
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
 // 🌟 清除内嵌哔哩哔哩网页会话缓存的 Cookie（配合设置页的"清除 Cookie"按钮，防止清除后被自动同步回填）

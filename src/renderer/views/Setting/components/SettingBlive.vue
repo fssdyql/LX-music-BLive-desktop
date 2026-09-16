@@ -5,7 +5,15 @@ dd
     base-checkbox(id="setting_blive_enable" :model-value="appSetting['blive.enable']" :label="$t('setting__blive_enable')" @update:model-value="updateSetting({'blive.enable': $event})")
   .gap-top.p.small(:class="$style.tipText") {{ $t('setting__blive_enable_tip') }}
 //- 🌟 关闭"启用点歌模式"时自动隐藏下方所有设置区块
-dd(v-if="appSetting['blive.enable']" :aria-label="$t('setting__blive_room_tip')")
+dd(v-if="appSetting['blive.enable']")
+  h3#blive_platform {{ $t('setting__blive_platform') }}
+  div
+    .gap-top(:class="$style.row")
+      base-selection(:class="$style.select" :model-value="appSetting['blive.platform']" :list="platformList" item-key="id" item-name="name" @update:model-value="handlePlatformChange")
+    .gap-top.p.small(:class="$style.tipText") {{ $t('setting__blive_platform_tip') }}
+
+//- 🌟 哔哩哔哩直播间配置（切到抖音时隐藏，但保留已填写的值）
+dd(v-if="appSetting['blive.enable'] && showBilibili" :aria-label="$t('setting__blive_room_tip')")
   h3#blive_room {{ $t('setting__blive_room_title') }}
   div
     .gap-top.p.small(:class="$style.tipText") {{ $t('setting__blive_room_tip') }}
@@ -25,6 +33,21 @@ dd(v-if="appSetting['blive.enable']" :aria-label="$t('setting__blive_room_tip')"
       base-input(:class="[$style.inputLarge, cookieBlurOn ? $style.blurInput : null]" :type="privacyInputType" :model-value="appSetting['blive.cookie']" :placeholder="$t('setting__blive_cookie_tip')" @update:model-value="setCookie")
       //- 🌟 清除缓存的 Cookie（配置 + 内嵌网页会话一并清除）
       base-btn.btn(min @click="clearCookie") {{ $t('setting__blive_cookie_clear') }}
+
+//- 🌟 抖音直播间配置：与哔哩哔哩完全独立，切换平台时各自保留
+dd(v-if="appSetting['blive.enable'] && isDouyinEnabled")
+  h3#blive_dy_room {{ $t('blive__room_douyin') }}
+  div
+    .gap-top.p.small(:class="$style.tipText") {{ $t('blive__dy_room_tip') }}
+    .gap-top(:class="$style.row")
+      span(:class="$style.label") {{ $t('blive__dy_room_id') }}
+      base-input(:class="$style.input" :model-value="appSetting['blive.dy.roomId']" :placeholder="$t('blive__dy_room_id')" @update:model-value="setDyRoomId")
+    .gap-top(:class="$style.row")
+      span(:class="$style.label") {{ $t('setting__blive_anchor_uid') }}
+      base-input(:class="$style.input" :model-value="appSetting['blive.dy.anchorUid']" :placeholder="$t('setting__blive_anchor_uid')" @update:model-value="setDyAnchorUid")
+    .gap-top(:class="$style.row")
+      span(:class="$style.label") {{ $t('setting__blive_cookie') }}
+      base-input(:class="$style.inputLarge" :model-value="appSetting['blive.dy.cookie']" :placeholder="$t('setting__blive_cookie_tip')" @update:model-value="setDyCookie")
 dd(v-if="appSetting['blive.enable']")
   h3#blive_command {{ $t('setting__blive_command_title') }}
   div
@@ -115,15 +138,21 @@ dd(v-if="appSetting['blive.enable']")
       span(v-for="kw in songNameKeywords" :key="kw" :class="$style.tag")
         | {{ kw }}
         button(:class="$style.tagRemoveBtn" :aria-label="$t('setting__blive_remove')" @click="removeKeyword('blive.songNameKeywords', kw)") ×
+//- 🌟 权限与防刷：两个平台各自独立保存，编辑的是当前选中的平台
 dd(v-if="appSetting['blive.enable']")
   h3#blive_role {{ $t('setting__blive_role_title') }}
   div
+    //- 🌟 双平台模式下需先选择要编辑哪个平台的权限配置
+    .gap-top(v-if="appSetting['blive.platform'] == 'dual'" :class="$style.row")
+      span(:class="$style.label") {{ $t('blive__platform') }}
+      base-selection(:class="$style.select" :model-value="rolePlatform" :list="rolePlatformList" item-key="id" item-name="name" @update:model-value="rolePlatform = $event")
+    .gap-top.p.small(v-if="appSetting['blive.platform'] == 'dual'" :class="$style.tipText") {{ $t('setting__blive_platform_dual_scope_tip') }}
     .gap-top(v-for="role in builtinRoles" :key="role.id" :class="$style.row")
       span(:class="$style.roleName") {{ role.name }}
       span {{ $t('setting__blive_role_max') }}
-      base-input(:class="$style.inputNum" type="number" :model-value="appSetting[role.maxKey]" @update:model-value="setNumberSetting(role.maxKey, $event)")
+      base-input(:class="$style.inputNum" type="number" :model-value="roleConf(role.id).max" @update:model-value="setRoleConf(role.id, 'max', $event)")
       span {{ $t('setting__blive_role_cd') }}
-      base-input(:class="$style.inputNum" type="number" :model-value="appSetting[role.cdKey]" @update:model-value="setNumberSetting(role.cdKey, $event)")
+      base-input(:class="$style.inputNum" type="number" :model-value="roleConf(role.id).cd" @update:model-value="setRoleConf(role.id, 'cd', $event)")
 dd(v-if="appSetting['blive.enable']")
   h3#blive_custom_group {{ $t('setting__blive_custom_group_title') }}
   div
@@ -148,6 +177,26 @@ dd(v-if="appSetting['blive.enable']")
       span(:class="$style.roleName") {{ user.uid }}
       span {{ groupName(user.group) }}
       base-btn.btn(min @click="removeCustomUser(user.uid)") {{ $t('setting__blive_remove') }}
+//- 🌟 点歌审批与屏幕提示
+dd(v-if="appSetting['blive.enable']")
+  h3#blive_approval {{ $t('blive__approval_title') }}
+  div
+    .gap-top
+      base-checkbox(id="setting_blive_requestApproval" :model-value="appSetting['blive.requestApproval']" :label="$t('setting__blive_request_approval')" @update:model-value="updateSetting({'blive.requestApproval': $event})")
+    .gap-top.p.small(:class="$style.tipText") {{ $t('setting__blive_request_approval_tip') }}
+    .gap-top(v-if="appSetting['blive.requestApproval']" :class="$style.row")
+      span(:class="$style.label") {{ $t('setting__blive_request_approval_accept_hotkey') }}
+      base-input(:class="$style.input" :readonly="true" :model-value="appSetting['blive.requestApprovalAcceptHotkey']" :placeholder="$t('setting__blive_request_approval_hotkey_tip')" @focus="startRecordHotkey('accept')" @keydown="recordHotkey($event, 'accept')")
+      base-btn.btn(min @click="updateSetting({'blive.requestApprovalAcceptHotkey': ''})") {{ $t('setting__blive_remove') }}
+    .gap-top(v-if="appSetting['blive.requestApproval']" :class="$style.row")
+      span(:class="$style.label") {{ $t('setting__blive_request_approval_reject_hotkey') }}
+      base-input(:class="$style.input" :readonly="true" :model-value="appSetting['blive.requestApprovalRejectHotkey']" :placeholder="$t('setting__blive_request_approval_hotkey_tip')" @focus="startRecordHotkey('reject')" @keydown="recordHotkey($event, 'reject')")
+      base-btn.btn(min @click="updateSetting({'blive.requestApprovalRejectHotkey': ''})") {{ $t('setting__blive_remove') }}
+    .gap-top.p.small(v-if="appSetting['blive.requestApproval']" :class="$style.tipText") {{ $t('setting__blive_request_approval_hotkey_tip') }}
+    .gap-top
+      base-checkbox(id="setting_blive_requestToast" :model-value="appSetting['blive.requestToast']" :label="$t('setting__blive_request_toast')" @update:model-value="updateSetting({'blive.requestToast': $event})")
+    .gap-top.p.small(:class="$style.tipText") {{ $t('setting__blive_request_toast_tip') }}
+
 dd(v-if="appSetting['blive.enable']")
   h3#blive_fallback {{ $t('setting__blive_fallback_title') }}
   .gap-top
@@ -185,7 +234,7 @@ dd(v-if="appSetting['blive.enable']")
 </template>
 
 <script>
-import { ref, computed } from '@common/utils/vueTools'
+import { ref, computed, watch } from '@common/utils/vueTools'
 import { useI18n } from '@renderer/plugins/i18n'
 import { appSetting, updateSetting } from '@renderer/store/setting'
 import { bliveState, addLog } from '@renderer/store/blive'
@@ -304,15 +353,119 @@ export default {
       updateSetting({ [key]: num })
     }, 500)
 
-    // ==================== 用户组 ====================
-    const builtinRoles = computed(() => [
-      { id: 'admin', name: t('setting__blive_role_admin'), maxKey: 'blive.roleAdminMax', cdKey: 'blive.roleAdminCd' },
-      { id: 'guard', name: t('setting__blive_role_guard'), maxKey: 'blive.roleGuardMax', cdKey: 'blive.roleGuardCd' },
-      { id: 'user', name: t('setting__blive_role_user'), maxKey: 'blive.roleUserMax', cdKey: 'blive.roleUserCd' },
+    // ==================== 🌟 平台 ====================
+    const platformList = computed(() => [
+      { id: 'bilibili', name: t('setting__blive_platform_bilibili') },
+      { id: 'douyin', name: t('setting__blive_platform_douyin') },
+      { id: 'dual', name: t('setting__blive_platform_dual') },
+    ])
+    const isDouyinEnabled = computed(() => appSetting['blive.platform'] == 'douyin' || appSetting['blive.platform'] == 'dual')
+    const showBilibili = computed(() => appSetting['blive.platform'] != 'douyin')
+    // 权限/防刷配置编辑的是哪个平台：双平台下可切换（默认哔哩哔哩）
+    const rolePlatform = ref('bilibili')
+    watch(() => appSetting['blive.platform'], (mode) => {
+      if (mode == 'douyin') rolePlatform.value = 'douyin'
+      else if (mode == 'bilibili') rolePlatform.value = 'bilibili'
+    })
+    const rolePlatformList = computed(() => [
+      { id: 'bilibili', name: t('setting__blive_platform_bilibili') },
+      { id: 'douyin', name: t('setting__blive_platform_douyin') },
     ])
 
+    // 🌟 切换到含抖音的模式时提示这是实验性功能（只提示一次）
+    const handlePlatformChange = (mode) => {
+      if (mode != 'bilibili' && !appSetting['blive.experimentalPrompted']) {
+        void dialog(t('setting__blive_platform_experimental')).then(confirmed => {
+          updateSetting({ 'blive.experimentalPrompted': true })
+          if (!confirmed) return
+          updateSetting({ 'blive.platform': mode })
+        })
+        return
+      }
+      updateSetting({ 'blive.platform': mode })
+    }
+
+    // 🌟 审批快捷键录制：聚焦输入框后按下组合键即可录入
+    const startRecordHotkey = () => {
+      window.lx.isEditingHotKey = true
+    }
+    // 与 SongRequestOverlay 的按键归一化保持一致
+    const normalizeHotkey = (event) => {
+      const parts = []
+      if (event.ctrlKey || event.metaKey) parts.push('mod')
+      if (event.altKey) parts.push('alt')
+      if (event.shiftKey) parts.push('shift')
+      let key = String(event.key).toLowerCase()
+      if (key == ' ' || key == 'spacebar') key = 'space'
+      // 只按下修饰键时不算一次完整录入
+      if (['control', 'shift', 'alt', 'meta', 'os'].includes(key)) return ''
+      parts.push(key)
+      return parts.join('+')
+    }
+    const recordHotkey = (event, which) => {
+      event.preventDefault()
+      const combo = normalizeHotkey(event)
+      if (!combo) return
+      updateSetting({
+        [which == 'accept' ? 'blive.requestApprovalAcceptHotkey' : 'blive.requestApprovalRejectHotkey']: combo,
+      })
+      window.lx.isEditingHotKey = false
+    }
+
+    // ==================== 🌟 抖音独立配置 ====================
+    const setDyRoomId = debounce(value => {
+      updateSetting({ 'blive.dy.roomId': String(value).trim() })
+    }, 500)
+    const setDyAnchorUid = debounce(value => {
+      updateSetting({ 'blive.dy.anchorUid': String(value).trim() })
+    }, 500)
+    const setDyCookie = debounce(value => {
+      updateSetting({ 'blive.dy.cookie': String(value).trim() })
+    }, 500)
+
+    // ==================== 用户组 ====================
+    // 🌟 两个平台的限额各自保存：哔哩哔哩用既有的扁平键，抖音整体存在 blive.dy.roles
+    const builtinRoles = computed(() => [
+      { id: 'admin', name: t('setting__blive_role_admin') },
+      { id: 'guard', name: t('setting__blive_role_guard') },
+      { id: 'user', name: t('setting__blive_role_user') },
+    ])
+    const DY_ROLE_DEFAULTS = {
+      admin: { max: 10, cd: 0 },
+      guard: { max: 5, cd: 30 },
+      user: { max: 2, cd: 120 },
+    }
+    const dyRoles = computed(() => {
+      const saved = parseJson(appSetting['blive.dy.roles'], {})
+      return Object.fromEntries(Object.keys(DY_ROLE_DEFAULTS).map(id => [id, { ...DY_ROLE_DEFAULTS[id], ...(saved[id] ?? {}) }]))
+    })
+    const roleConf = (id) => {
+      if (rolePlatform.value == 'douyin') return dyRoles.value[id]
+      const map = {
+        admin: { max: appSetting['blive.roleAdminMax'], cd: appSetting['blive.roleAdminCd'] },
+        guard: { max: appSetting['blive.roleGuardMax'], cd: appSetting['blive.roleGuardCd'] },
+        user: { max: appSetting['blive.roleUserMax'], cd: appSetting['blive.roleUserCd'] },
+      }
+      return map[id]
+    }
+    const setRoleConf = debounce((id, key, value) => {
+      const num = parseInt(value)
+      if (isNaN(num) || num < 0) return
+      if (rolePlatform.value == 'douyin') {
+        const roles = { ...dyRoles.value }
+        roles[id] = { ...roles[id], [key]: num }
+        updateSetting({ 'blive.dy.roles': JSON.stringify(roles) })
+        return
+      }
+      const cap = id.charAt(0).toUpperCase() + id.slice(1)
+      updateSetting({ [`blive.role${cap}${key == 'max' ? 'Max' : 'Cd'}`]: num })
+    }, 500)
+
+    // 🌟 用户组 / 防刷配置按当前编辑的平台读写（抖音为 blive.dy.*，哔哩哔哩为既有扁平键）
+    const scopedKey = (key) => rolePlatform.value == 'douyin' ? `blive.dy.${key}` : `blive.${key}`
+
     // 自定义用户组存储结构：{ [id]: { name, max, cd } }
-    const customGroupsMap = computed(() => parseJson(appSetting['blive.customGroups'], {}))
+    const customGroupsMap = computed(() => parseJson(appSetting[scopedKey('customGroups')], {}))
     const customGroups = computed(() => Object.entries(customGroupsMap.value).map(([id, g]) => ({ id, name: g.name || id, max: g.max, cd: g.cd })))
     const allGroups = computed(() => [
       ...builtinRoles.value.map(r => ({ id: r.id, name: r.name })),
@@ -321,7 +474,7 @@ export default {
     const groupName = (id) => allGroups.value.find(g => g.id == id)?.name ?? id
 
     const saveCustomGroups = (groups) => {
-      updateSetting({ 'blive.customGroups': JSON.stringify(groups) })
+      updateSetting({ [scopedKey('customGroups')]: JSON.stringify(groups) })
     }
     const addCustomGroup = () => {
       const name = customGroupNameInput.value.trim()
@@ -346,25 +499,25 @@ export default {
     const removeCustomGroup = (id) => {
       const groups = Object.fromEntries(Object.entries(customGroupsMap.value).filter(([gid]) => gid != id))
       // 清理引用：从切歌白名单移除；绑定到该组的用户回退为路人
-      const skipGroups = parseJson(appSetting['blive.skipGroups'], ['admin']).filter(g => g != id)
-      const users = parseJson(appSetting['blive.customUsers'], []).map(u => u.group == id ? { ...u, group: 'user' } : u)
+      const skipGroups = parseJson(appSetting[scopedKey('skipGroups')], ['admin']).filter(g => g != id)
+      const users = parseJson(appSetting[scopedKey('customUsers')], []).map(u => u.group == id ? { ...u, group: 'user' } : u)
       updateSetting({
-        'blive.customGroups': JSON.stringify(groups),
-        'blive.skipGroups': JSON.stringify(skipGroups),
-        'blive.customUsers': JSON.stringify(users),
+        [scopedKey('customGroups')]: JSON.stringify(groups),
+        [scopedKey('skipGroups')]: JSON.stringify(skipGroups),
+        [scopedKey('customUsers')]: JSON.stringify(users),
       })
     }
 
     // ==================== 切歌权限组 ====================
-    const skipGroups = computed(() => parseJson(appSetting['blive.skipGroups'], ['admin']))
+    const skipGroups = computed(() => parseJson(appSetting[scopedKey('skipGroups')], ['admin']))
     const toggleSkipGroup = (id, enabled) => {
       const groups = skipGroups.value.filter(g => g != id)
       if (enabled) groups.push(id)
-      updateSetting({ 'blive.skipGroups': JSON.stringify(groups) })
+      updateSetting({ [scopedKey('skipGroups')]: JSON.stringify(groups) })
     }
 
     // ==================== 用户绑定 ====================
-    const customUsers = computed(() => parseJson(appSetting['blive.customUsers'], []))
+    const customUsers = computed(() => parseJson(appSetting[scopedKey('customUsers')], []))
     const addCustomUser = () => {
       const uid = customUserUidInput.value.trim()
       if (!uid) return
@@ -374,12 +527,12 @@ export default {
       }
       const users = customUsers.value.filter(u => String(u.uid) != uid)
       users.push({ uid, group: customUserGroupInput.value })
-      updateSetting({ 'blive.customUsers': JSON.stringify(users) })
+      updateSetting({ [scopedKey('customUsers')]: JSON.stringify(users) })
       customUserUidInput.value = ''
     }
     const removeCustomUser = (uid) => {
       const users = customUsers.value.filter(u => String(u.uid) != String(uid))
-      updateSetting({ 'blive.customUsers': JSON.stringify(users) })
+      updateSetting({ [scopedKey('customUsers')]: JSON.stringify(users) })
     }
 
     // ==================== 点歌来源 ====================
@@ -481,6 +634,19 @@ export default {
       updateSetting,
       bliveState,
       openUrl,
+      platformList,
+      isDouyinEnabled,
+      showBilibili,
+      rolePlatformList,
+      rolePlatform,
+      handlePlatformChange,
+      roleConf,
+      setRoleConf,
+      setDyRoomId,
+      setDyAnchorUid,
+      setDyCookie,
+      startRecordHotkey,
+      recordHotkey,
       danmakuKeywordInput,
       songNameKeywordInput,
       customGroupNameInput,

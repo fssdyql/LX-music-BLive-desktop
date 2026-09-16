@@ -949,6 +949,156 @@ declare global {
        * 🌟 自定义 OBS 样式（JSON数组：{id,name,vars,css}）
        */
       'blive.obsCustomThemes': string
+
+      /**
+       * 🌟 直播平台：哔哩哔哩 / 抖音 / 双平台（抖音与双平台为实验性功能）
+       */
+      'blive.platform': 'bilibili' | 'douyin' | 'dual'
+
+      /**
+       * 🌟 是否已提示过实验性平台（抖音/双平台首次开启时弹一次）
+       */
+      'blive.experimentalPrompted': boolean
+
+      /**
+       * 🌟 抖音：直播间号（网页版短号）
+       */
+      'blive.dy.roomId': string
+
+      /**
+       * 🌟 抖音：主播 UID
+       */
+      'blive.dy.anchorUid': string
+
+      /**
+       * 🌟 抖音：Cookie
+       */
+      'blive.dy.cookie': string
+
+      /**
+       * 🌟 抖音：各用户组点歌限额（JSON：{ admin: {max, cd}, ... }）
+       */
+      'blive.dy.roles': string
+
+      /**
+       * 🌟 抖音：切歌权限用户组（JSON 数组）
+       */
+      'blive.dy.skipGroups': string
+
+      /**
+       * 🌟 抖音：手动绑定的用户（JSON 数组）
+       */
+      'blive.dy.customUsers': string
+
+      /**
+       * 🌟 抖音：自定义用户组（JSON 对象）
+       */
+      'blive.dy.customGroups': string
+
+      /**
+       * 🌟 抖音：弹幕过滤关键词（JSON 数组）
+       */
+      'blive.dy.danmakuKeywords': string
+
+      /**
+       * 🌟 点歌时向主播申请（收到点歌指令后在右上角弹窗询问是否加入队列）
+       */
+      'blive.requestApproval': boolean
+
+      /**
+       * 🌟 同意点歌申请的快捷键
+       */
+      'blive.requestApprovalAcceptHotkey': string
+
+      /**
+       * 🌟 拒绝点歌申请的快捷键
+       */
+      'blive.requestApprovalRejectHotkey': string
+
+      /**
+       * 🌟 点歌时在主屏幕弹出点歌提示
+       */
+      'blive.requestToast': boolean
+
+      /**
+       * 🌟 播放记录总开关（记录播放超过 500ms 的曲目与真实播放时长）
+       */
+      'playHistory.enable': boolean
+
+      /**
+       * 🌟 播放记录数据（JSON 数组）
+       */
+      'playHistory.records': string
+
+      /**
+       * 🌟 实时音量总开关（按系统音量动态调整播放音量）
+       */
+      'volume.enable': boolean
+
+      /**
+       * 🌟 音量跟随模式：正比（系统音量越大播放越大）/ 反比
+       */
+      'volume.mode': 'direct' | 'inverse'
+
+      /**
+       * 🌟 正比模式：最低音量（0-1）
+       */
+      'volume.direct.min': number
+
+      /**
+       * 🌟 正比模式：最高音量（0-1）
+       */
+      'volume.direct.max': number
+
+      /**
+       * 🌟 正比模式：平滑度（单次调整的最大变化幅度 0-1）
+       */
+      'volume.direct.smoothness': number
+
+      /**
+       * 🌟 正比模式：统计窗口（秒，用于计算平均音量）
+       */
+      'volume.direct.window': number
+
+      /**
+       * 🌟 正比模式：降低程度（实际播放音量比计算值低多少 0-1）
+       */
+      'volume.direct.reduction': number
+
+      /**
+       * 🌟 反比模式：基础音量（0-1）
+       */
+      'volume.inverse.base': number
+
+      /**
+       * 🌟 反比模式：变化幅度（0-1）
+       */
+      'volume.inverse.range': number
+
+      /**
+       * 🌟 反比模式：仅人声生效（只统计人声频段）
+       */
+      'volume.inverse.voiceOnly': boolean
+
+      /**
+       * 🌟 反比模式：仅在音量达到阈值时生效
+       */
+      'volume.inverse.thresholdEnable': boolean
+
+      /**
+       * 🌟 反比模式：触发阈值（0-1）
+       */
+      'volume.inverse.threshold': number
+
+      /**
+       * 🌟 反比模式的音量来源：扬声器 / 麦克风 / 两者取大
+       */
+      'volume.inverse.source': 'speaker' | 'microphone' | 'both'
+
+      /**
+       * 🌟 禁用失败换源（播放链接获取失败后不自动切换平台）
+       */
+      'player.disableToggleSourceOnError': boolean
     }
   }
 

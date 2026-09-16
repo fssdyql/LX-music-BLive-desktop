@@ -78,10 +78,6 @@ const modules = {
 
     restart_window: 'restart_window',
 
-    // lang_s2t: 'lang_s2t',
-
-    handle_kw_decode_lyric: 'handle_kw_decode_lyric',
-    handle_tx_decode_lyric: 'handle_tx_decode_lyric',
     get_lyric_info: 'get_lyric_info',
     set_lyric_info: 'set_lyric_info',
     set_config: 'set_config',
@@ -191,6 +187,10 @@ const modules = {
 
     // 哔哩哔哩网页登录辅助
     bilibili_api: 'bilibili_api', // 获取登录状态/根据UID查直播间/读取cookie
+
+    // 实时音量：系统/麦克风音量采集
+    volume_action: 'volume_action', // 启动/停止采集、查询状态
+    volume_sample: 'volume_sample', // 主进程 -> 渲染进程 音量采样（扬声器/麦克风）
   },
 }
 

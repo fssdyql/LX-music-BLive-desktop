@@ -1,22 +1,28 @@
 <template lang="pug">
 material-modal(:show="modelValue" bg-close teleport="#view" @close="handleClose")
-  main.scroll(:class="$style.main")
+  //- 🌟 支持把音源文件直接拖进窗口导入
+  main.scroll(:class="$style.main" @dragenter.prevent="handleDragEnter" @dragover.prevent="handleDragOver" @dragleave.prevent="handleDragLeave" @drop.prevent="handleDrop")
     h2 {{ $t('user_api__title') }}
-    ul.scroll(v-if="apiList.length" :class="$style.content")
-      li(v-for="(api, index) in apiList" :key="api.id" :class="[$style.listItem, {[$style.active]: enabledApiIds.includes(api.id)}]")
-        div(:class="$style.listLeft")
-          h3
-            | {{ api.name }}
-            span(v-if="api.version") {{ /^\d/.test(api.version) ? `v${api.version}` : api.version }}
-            span(v-if="api.author") {{ api.author }}
-          p {{ api.description }}
-          div
-            base-checkbox(:id="`user_api_${api.id}`" v-model="api.allowShowUpdateAlert" :class="$style.checkbox" :label="$t('user_api__allow_show_update_alert')" @change="handleChangeAllowUpdateAlert(api, $event)")
-        base-btn(:class="$style.listBtn" outline :aria-label="$t('user_api__btn_remove')" @click.stop="handleRemove(index)")
-          svg(v-once version="1.1" xmlns="http://www.w3.org/2000/svg" xlink="http://www.w3.org/1999/xlink" viewBox="0 0 212.982 212.982" space="preserve")
-            use(xlink:href="#icon-delete")
-    div(v-else :class="$style.content")
-      div(:class="$style.noitem") {{ $t('user_api__noitem') }}
+    div(:class="[$style.dropZone, {[$style.dropping]: isDragging}]")
+      ul.scroll(v-if="apiList.length" :class="$style.content")
+        li(v-for="(api, index) in visibleApiList" :key="api.id" :class="[$style.listItem, {[$style.active]: enabledApiIds.includes(api.id)}]")
+          div(:class="$style.listLeft")
+            h3
+              | {{ api.name }}
+              span(v-if="api.version") {{ /^\d/.test(api.version) ? `v${api.version}` : api.version }}
+              span(v-if="api.author") {{ api.author }}
+            p {{ api.description }}
+            div
+              base-checkbox(:id="`user_api_${api.id}`" v-model="api.allowShowUpdateAlert" :class="$style.checkbox" :label="$t('user_api__allow_show_update_alert')" @change="handleChangeAllowUpdateAlert(api, $event)")
+          base-btn(:class="$style.listBtn" outline :aria-label="$t('user_api__btn_remove')" @click.stop="handleRemove(index)")
+            svg(v-once version="1.1" xmlns="http://www.w3.org/2000/svg" xlink="http://www.w3.org/1999/xlink" viewBox="0 0 212.982 212.982" space="preserve")
+              use(xlink:href="#icon-delete")
+      div(v-else :class="$style.content")
+        div(:class="$style.noitem") {{ $t('user_api__noitem') }}
+      div(v-if="isDragging" :class="$style.dropHint") {{ $t('setting__user_api_drop_tip') }}
+    //- 🌟 超过 10 个时折叠后续音源，避免列表过长
+    div(v-if="collapsedCount > 0" :class="$style.collapseBar")
+      base-btn.btn(min @click="showAll = !showAll") {{ showAll ? $t('setting__user_api_expand') : $t('setting__user_api_collapsed', { count: collapsedCount }) }}
     div(:class="$style.note")
       p(:class="[$style.ruleLink]")
         | {{ $t('user_api__readme') }}
@@ -31,6 +37,7 @@ material-modal(:show="modelValue" bg-close teleport="#view" @close="handleClose"
 
 <script>
 import { importUserApi, removeUserApi, showSelectDialog, setAllowShowUserApiUpdateAlert } from '@renderer/utils/ipc'
+import { collectDroppedFiles } from '@renderer/utils/dropImport'
 import { readFile } from '@common/utils/nodejs'
 import { openUrl } from '@common/utils/electron'
 import { userApi } from '@renderer/store'
@@ -64,12 +71,42 @@ export default {
       }
     })
 
+    // 🌟 导入数量不再限制；超过 10 个时先折叠后面的，可展开查看
+    const showAll = ref(false)
+    const COLLAPSE_AFTER = 10
+    const collapsedCount = computed(() => showAll.value ? 0 : Math.max(0, apiList.value.length - COLLAPSE_AFTER))
+    const visibleApiList = computed(() => showAll.value ? apiList.value : apiList.value.slice(0, COLLAPSE_AFTER))
+
+    // 🌟 拖入窗口导入
+    const isDragging = ref(false)
+    let dragDepth = 0
+    const handleDragEnter = () => {
+      dragDepth++
+      isDragging.value = true
+    }
+    const handleDragOver = () => {
+      isDragging.value = true
+    }
+    const handleDragLeave = () => {
+      if (--dragDepth <= 0) {
+        dragDepth = 0
+        isDragging.value = false
+      }
+    }
+
     return {
       userApi,
       apiList,
       appSetting,
       enabledApiIds,
       isShowOnlineImportModal,
+      showAll,
+      collapsedCount,
+      visibleApiList,
+      isDragging,
+      handleDragEnter,
+      handleDragOver,
+      handleDragLeave,
     }
   },
   methods: {
@@ -80,20 +117,50 @@ export default {
         void dialog(this.$t('user_api_import__failed', { message: err.message }))
       })
     },
+    // 🌟 逐个导入多个文件，单个失败不影响其余文件
+    async importFiles(filePaths) {
+      let ok = 0
+      const failures = []
+      for (const filePath of filePaths) {
+        try {
+          const data = await readFile(filePath)
+          await this.importUserApi(data.toString())
+          ok++
+        } catch (err) {
+          failures.push(`${filePath}: ${err.message}`)
+        }
+      }
+      if (ok > 1) void dialog(this.$t('user_api_import_multi__success', { count: ok }))
+      if (failures.length) void dialog(this.$t('user_api_import__failed', { message: failures.join('\n') }))
+      return ok
+    },
     handleImport() {
       void showSelectDialog({
         title: this.$t('user_api__import_file'),
-        properties: ['openFile'],
+        properties: ['openFile', 'multiSelections'],
         filters: [
           { name: 'LX API File', extensions: ['js'] },
           { name: 'All Files', extensions: ['*'] },
         ],
       }).then(async result => {
-        if (result.canceled) return
-        return readFile(result.filePaths[0]).then(async data => {
-          return this.importUserApi(data.toString())
-        })
+        if (result.canceled || !result.filePaths?.length) return
+        await this.importFiles(result.filePaths)
       })
+    },
+    // 🌟 拖拽导入：没有文件路径时（如从压缩包直接拖）退回读取 File 对象
+    async handleDrop(event) {
+      dragDepth = 0
+      this.isDragging = false
+      const { paths, inline } = collectDroppedFiles(event, /\.(js|cjs|mjs|json)$/i)
+      // 有路径的走多文件导入（内部已按数量提示成功数），无路径的退回文本导入
+      if (paths.length) await this.importFiles(paths)
+      for (const file of inline) {
+        try {
+          await this.importUserApi(await file.text())
+        } catch (err) {
+          void dialog(this.$t('user_api_import__failed', { message: `${file.name}: ${err.message}` }))
+        }
+      }
     },
     handleExport() {
 
@@ -157,6 +224,44 @@ export default {
   max-height: 100%;
   margin-top: 15px;
   padding: 0 7px;
+}
+
+// 🌟 拖拽导入区域
+.dropZone {
+  position: relative;
+  flex: auto;
+  min-height: 0;
+  display: flex;
+  flex-flow: column nowrap;
+  border-radius: @radius-border;
+  transition: @transition-fast;
+  transition-property: background-color, box-shadow;
+
+  &.dropping {
+    background-color: var(--color-primary-background-hover);
+    box-shadow: inset 0 0 0 2px var(--color-primary-alpha-500);
+  }
+}
+.dropHint {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 14px;
+  color: var(--color-primary);
+  background-color: var(--color-primary-background-active);
+  border-radius: @radius-border;
+  pointer-events: none;
+}
+.collapseBar {
+  padding: 0 7px;
+  margin-top: 8px;
+  display: flex;
+  justify-content: center;
 }
 .listItem {
   display: flex;

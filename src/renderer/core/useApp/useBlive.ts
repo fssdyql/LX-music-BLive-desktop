@@ -11,10 +11,21 @@ export default () => {
     else void stopBlive()
   })
 
-  // 房间号 / Cookie 变化时重连弹幕（connect 内部会先断开旧连接）
-  watch(() => [appSetting['blive.roomId'], appSetting['blive.cookie']], () => {
+  // 🌟 平台模式变化时重连（各平台的房间号 / Cookie 变化同样会触发重连）
+  watch(() => appSetting['blive.platform'], () => {
     if (!appSetting['blive.enable']) return
-    if (appSetting['blive.roomId']) void connectBot()
+    // 切换平台时清空待审批申请，避免上一个直播间的申请残留
+    bliveState.pendingRequests.length = 0
+    void connectBot()
+  })
+
+  // 房间号 / Cookie 变化时重连弹幕（connect 内部会先断开旧连接）
+  watch(() => [
+    appSetting['blive.roomId'], appSetting['blive.cookie'],
+    appSetting['blive.dy.roomId'], appSetting['blive.dy.cookie'],
+  ], () => {
+    if (!appSetting['blive.enable']) return
+    void connectBot()
   })
 
   watch(() => appSetting['blive.obsEnable'], enable => {

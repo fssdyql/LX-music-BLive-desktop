@@ -7,6 +7,8 @@
       <layout-play-bar id="player" />
     </div>
     <layout-icons />
+    <!-- 🌟 点歌申请弹窗与点歌提示（右上角） -->
+    <layout-song-request-overlay />
     <layout-change-log-modal />
     <layout-update-modal />
     <layout-pact-modal />

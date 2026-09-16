@@ -1,6 +1,6 @@
 import { type App, ref } from 'vue'
 import { messages } from './index'
-import type { Messages, Message } from './index'
+import type { Messages, Message, MessageKey } from './index'
 
 type TranslateValues = Record<string, string | number | boolean>
 
@@ -14,8 +14,8 @@ export declare interface I18n {
   message: Message
   setLanguage: (locale: Langs) => void
   fillMessage: (message: string, val: TranslateValues) => string
-  getMessage: (key: keyof Message, val?: TranslateValues) => string
-  t: (key: keyof Message, val?: TranslateValues) => string
+  getMessage: (key: MessageKey, val?: TranslateValues) => string
+  t: (key: MessageKey, val?: TranslateValues) => string
 }
 
 const locale = ref<Langs>('zh-cn')
@@ -30,7 +30,7 @@ const trackReactivityValues = (): any => {
 const i18nPlugin = {
   install: (app: App) => {
     // inject a globally available $translate() method
-    app.config.globalProperties.$t = (key: keyof Message, val?: TranslateValues): string => {
+    app.config.globalProperties.$t = (key: MessageKey, val?: TranslateValues): string => {
       // retrieve a nested property in `options`
       // using `key` as the path
       // return key.split('.').reduce((o, i) => {
@@ -43,7 +43,7 @@ const i18nPlugin = {
 }
 
 const useI18n = () => {
-  return (key: keyof Message, val?: TranslateValues): string => {
+  return (key: MessageKey, val?: TranslateValues): string => {
     trackReactivityValues()
     return i18n.getMessage(key, val)
   }
@@ -71,11 +71,12 @@ const createI18n = (): I18n => {
       }
       return message
     },
-    getMessage(key: keyof Message, val?: TranslateValues): string {
-      let targetMessage = this.message[key] ?? this.messages[this.fallbackLocale][key] ?? key
+    getMessage(key: MessageKey, val?: TranslateValues): string {
+      // 各语言包键集不完全一致，缺失时依次回退到 fallback 语言，最后回退为键名本身
+      const targetMessage = this.message[key] ?? this.messages[this.fallbackLocale][key] ?? key
       return val ? this.fillMessage(targetMessage, val) : targetMessage
     },
-    t(key: keyof Message, val?: TranslateValues): string {
+    t(key: MessageKey, val?: TranslateValues): string {
       trackReactivityValues()
       return this.getMessage(key, val)
     },

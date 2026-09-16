@@ -1,6 +1,7 @@
 <template lang="pug">
 material-modal(:show="modelValue" bg-close teleport="#view" @close="handleClose")
-  main.scroll(:class="$style.main")
+  //- 🌟 支持把插件文件（.js）/订阅文件（.json）直接拖入窗口导入
+  main.scroll(:class="$style.main" @dragenter.prevent="handleDragEnter" @dragover.prevent="handleDragOver" @dragleave.prevent="handleDragLeave" @drop.prevent="handleDrop")
     h2 {{ $t('mf_plugin__title') }}
     //- 🌟 第二页：订阅导入（本地/在线导入订阅文件，逐个下载安装其中的插件）
     div(:class="$style.tabs")
@@ -22,6 +23,7 @@ material-modal(:show="modelValue" bg-close teleport="#view" @close="handleClose"
               use(xlink:href="#icon-delete")
       div(v-else :class="$style.content")
         div(:class="$style.noitem") {{ $t('mf_plugin__noitem') }}
+      div(v-if="isDragging" :class="$style.dropHint") {{ $t('mf_plugin__drop_tip') }}
       div(:class="$style.note")
         p {{ $t('mf_plugin__note') }}
       div(:class="$style.footer")
@@ -36,6 +38,7 @@ material-modal(:show="modelValue" bg-close teleport="#view" @close="handleClose"
             span(:class="$style.resultName") {{ result.name || result.url }}
             span(v-if="result.success && result.info" :class="$style.resultVersion") v{{ result.info.version }}
             span(v-else-if="!result.success" :class="$style.resultMsg") {{ result.msg }}
+      div(v-if="isDragging" :class="$style.dropHint") {{ $t('mf_plugin__drop_tip') }}
       div(:class="$style.note")
         p {{ $t('mf_plugin__note') }}
       div(:class="$style.footer")
@@ -62,6 +65,7 @@ import { computed, ref } from '@common/utils/vueTools'
 import { useI18n } from '@renderer/plugins/i18n'
 import { appSetting } from '@renderer/store/setting'
 import { showSelectDialog } from '@renderer/utils/ipc'
+import { collectDroppedFiles } from '@renderer/utils/dropImport'
 import { readFile } from '@common/utils/nodejs'
 import { dialog } from '@renderer/plugins/Dialog'
 import {
@@ -91,6 +95,23 @@ export default {
     const onlineImportMode = ref('plugin')
     const onlineUrl = ref('')
 
+    // 🌟 拖入窗口导入：dragDepth 用于抵消子元素冒泡导致的 dragleave 抖动
+    const isDragging = ref(false)
+    let dragDepth = 0
+    const handleDragEnter = () => {
+      dragDepth++
+      isDragging.value = true
+    }
+    const handleDragOver = () => {
+      isDragging.value = true
+    }
+    const handleDragLeave = () => {
+      if (--dragDepth <= 0) {
+        dragDepth = 0
+        isDragging.value = false
+      }
+    }
+
     // 插件列表直接读设置项，导入/删除后设置更新会自动刷新
     const pluginList = computed(() => {
       try {
@@ -119,54 +140,105 @@ export default {
       await removeMfPlugin(plugin.id)
     }
 
-    // 本地导入插件（js 文件）
+    // 批量导入插件：逐个导入，单个失败（含同名冲突选择取消）不影响其余文件
+    const importPluginFiles = async(sources) => {
+      let ok = 0
+      const failures = []
+      for (const source of sources) {
+        try {
+          const code = typeof source == 'string' ? (await readFile(source)).toString() : source.code
+          const name = typeof source == 'string' ? source : source.name
+          const importResult = await importMfPluginCode(code)
+          if (importResult.success) ok++
+          // 🌟 任务3：同名冲突弹窗中选择"取消"不弹失败提示
+          else if (importResult.msg != 'canceled') failures.push(`${name}: ${importResult.msg ?? ''}`)
+        } catch (err) {
+          failures.push(`${typeof source == 'string' ? source : source.name}: ${err.message}`)
+        }
+      }
+      if (ok > 1) void dialog(t('mf_plugin__import_multi_success', { count: ok }))
+      if (failures.length) void dialog(t('mf_plugin__import_failed', { message: failures.join('\n') }))
+      return ok
+    }
+
+    // 本地导入插件（js 文件，支持多选）
     const handleImportLocal = async() => {
       const result = await showSelectDialog({
         title: t('mf_plugin__import_file'),
-        properties: ['openFile'],
+        properties: ['openFile', 'multiSelections'],
         filters: [
           { name: 'MusicFree Plugin', extensions: ['js'] },
           { name: 'All Files', extensions: ['*'] },
         ],
       })
-      if (result.canceled || !result.filePaths.length) return
+      if (result.canceled || !result.filePaths?.length) return
       importing.value = true
       try {
-        const data = await readFile(result.filePaths[0])
-        const importResult = await importMfPluginCode(data.toString())
-        // 🌟 任务3：同名冲突弹窗中选择"取消"不弹失败提示
-        if (!importResult.success && importResult.msg != 'canceled') {
-          void dialog(t('mf_plugin__import_failed', { message: importResult.msg ?? '' }))
-        }
-      } catch (err) {
-        void dialog(t('mf_plugin__import_failed', { message: err.message }))
+        await importPluginFiles(result.filePaths)
       } finally {
         importing.value = false
       }
     }
 
-    // 本地导入订阅文件（json）
+    // 批量导入订阅文件：逐个解析，导入结果合并展示
+    const importSubscribeFiles = async(sources) => {
+      const results = []
+      for (const source of sources) {
+        try {
+          const text = typeof source == 'string' ? (await readFile(source)).toString() : source.text
+          results.push(...await importMfSubscribeText(text))
+        } catch (err) {
+          results.push({ success: false, name: typeof source == 'string' ? source : source.name, msg: err.message })
+        }
+      }
+      subscribeResults.value = results
+      if (results.length) {
+        void dialog(t('mf_plugin__subscribe_result', {
+          success: results.filter(r => r.success).length,
+          failed: results.filter(r => !r.success).length,
+        }))
+      }
+      return results
+    }
+
+    // 本地导入订阅文件（json，支持多选）
     const handleImportSubscribeLocal = async() => {
       const result = await showSelectDialog({
         title: t('mf_plugin__subscribe_file'),
-        properties: ['openFile'],
+        properties: ['openFile', 'multiSelections'],
         filters: [
           { name: 'Subscription File', extensions: ['json'] },
           { name: 'All Files', extensions: ['*'] },
         ],
       })
-      if (result.canceled || !result.filePaths.length) return
+      if (result.canceled || !result.filePaths?.length) return
       importing.value = true
       try {
-        const data = await readFile(result.filePaths[0])
-        const results = await importMfSubscribeText(data.toString())
-        subscribeResults.value = results
-        void dialog(t('mf_plugin__subscribe_result', {
-          success: results.filter(r => r.success).length,
-          failed: results.filter(r => !r.success).length,
-        }))
+        await importSubscribeFiles(result.filePaths)
       } catch (err) {
         void dialog(t('mf_plugin__subscribe_import_failed', { message: err.message }))
+      } finally {
+        importing.value = false
+      }
+    }
+
+    // 🌟 拖入窗口导入：按当前标签页决定解析插件文件还是订阅文件
+    const handleDrop = async(event) => {
+      dragDepth = 0
+      isDragging.value = false
+      if (importing.value) return
+      const isSubscribe = activeTab.value == 'subscribe'
+      const { paths, inline } = collectDroppedFiles(event, isSubscribe ? /\.json$/i : /\.(js|cjs|mjs)$/i)
+      if (!paths.length && !inline.length) return
+      // 无路径的文件（如从压缩包拖出）只能读内容，按目标类型包装成文本导入
+      const texts = await Promise.all(inline.map(async file => file.text()))
+      importing.value = true
+      try {
+        if (isSubscribe) {
+          await importSubscribeFiles(paths.concat(texts.map((text, i) => ({ name: inline[i].name, text }))))
+        } else {
+          await importPluginFiles(paths.concat(texts.map((code, i) => ({ name: inline[i].name, code }))))
+        }
       } finally {
         importing.value = false
       }
@@ -220,6 +292,11 @@ export default {
       onlineImportMode,
       onlineUrl,
       pluginList,
+      isDragging,
+      handleDragEnter,
+      handleDragOver,
+      handleDragLeave,
+      handleDrop,
       handleClose,
       handleChangeAllowUpdateAlert,
       handleRemove,
@@ -401,6 +478,17 @@ export default {
   font-size: 12px;
   color: var(--color-font-label);
   word-break: break-all;
+}
+
+// 🌟 拖入文件时的提示条
+.dropHint {
+  margin: 15px 7px 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--color-primary);
+  border: 1px dashed var(--color-primary);
+  border-radius: @radius-border;
+  text-align: center;
 }
 
 .note {

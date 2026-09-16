@@ -45,16 +45,52 @@ export interface BliveRequestMeta {
   candidateIndex: number
 }
 
+// 待主播审批的点歌申请（「点歌时向主播申请」开启时使用）
+export interface BliveSongRequestApproval {
+  id: string
+  platform: 'bilibili' | 'douyin'
+  uid: string
+  uname: string
+  role: string
+  songName: string
+  fuzzy: boolean
+  exact: boolean
+  time: number
+}
+
+// 主屏幕上的点歌提示
+export interface BliveRequestToast {
+  id: string
+  platform: 'bilibili' | 'douyin'
+  uname: string
+  songName: string
+}
+
 export const bliveState = reactive({
   // 弹幕机器人状态
   botStatus: 'disconnected' as 'disconnected' | 'connecting' | 'connected' | 'error',
   // 已登录的B站账号昵称
   botUname: '',
+  // 🌟 各平台机器人状态（双平台模式下分别展示）
+  botStatuses: {
+    bilibili: 'disconnected' as 'disconnected' | 'connecting' | 'connected' | 'error',
+    douyin: 'disconnected' as 'disconnected' | 'connecting' | 'connected' | 'error',
+  },
+  // 🌟 各平台登录账号昵称
+  botUnames: {
+    bilibili: '',
+    douyin: '',
+  },
   // 网页登录状态（直播间页）
   loginInfo: {
     isLogin: false,
     uname: '',
     mid: '',
+  },
+  // 🌟 抖音网页登录状态（直播间页）
+  douyinLoginInfo: {
+    isLogin: false,
+    uname: '',
   },
   // OBS 挂件服务
   obsRunning: false,
@@ -66,6 +102,10 @@ export const bliveState = reactive({
   logs: [] as BliveLogItem[],
   // 当前正在播放的点歌信息（用于直播间页展示）
   playingRequest: null as { uid: string, uname: string, name: string } | null,
+  // 🌟 待审批的点歌申请队列（前端展示队首）
+  pendingRequests: [] as BliveSongRequestApproval[],
+  // 🌟 当前的点歌提示（短暂显示后自动消失）
+  requestToast: null as BliveRequestToast | null,
 })
 
 export const requestMetas = markRaw(new Map<string, BliveRequestMeta>())

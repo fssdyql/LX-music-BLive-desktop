@@ -60,6 +60,8 @@ const defaultSetting: LX.AppSetting = {
   'player.waitPlayEndStop': true,
   'player.waitPlayEndStopTime': '',
   'player.autoSkipOnError': true,
+  // 🌟 新增：禁用失败换源（播放链接获取失败后不再自动切换平台重试）
+  'player.disableToggleSourceOnError': false,
   'player.isAutoCleanPlayedList': false,
   'player.soundEffect.convolution.fileName': '',
   'player.soundEffect.convolution.mainGain': 10,
@@ -229,7 +231,52 @@ const defaultSetting: LX.AppSetting = {
   'blive.obsTheme': 'modern',
   // 🌟 新增：自定义 OBS 样式（JSON数组：{id,name,vars,css}）
   'blive.obsCustomThemes': '[]',
+  // 🌟 新增：直播平台（bilibili / douyin / dual），抖音与双平台为实验性功能
+  'blive.platform': 'bilibili',
+  // 🌟 新增：实验性平台提示是否已弹过
+  'blive.experimentalPrompted': false,
 
+  // 🌟 新增：抖音平台独立配置（与哔哩哔哩互不影响，切换平台时各自保留）
+  'blive.dy.roomId': '',
+  'blive.dy.anchorUid': '',
+  'blive.dy.cookie': '',
+  'blive.dy.roles': JSON.stringify({
+    admin: { max: 10, cd: 0 },
+    guard: { max: 5, cd: 30 },
+    user: { max: 2, cd: 120 },
+  }),
+  'blive.dy.skipGroups': '["admin"]',
+  'blive.dy.customUsers': '[]',
+  'blive.dy.customGroups': '{}',
+  'blive.dy.danmakuKeywords': '[]',
+
+  // 🌟 新增：点歌时向主播申请（收到点歌指令后弹窗询问，同意才入队）
+  'blive.requestApproval': false,
+  'blive.requestApprovalAcceptHotkey': 'mod+shift+a',
+  'blive.requestApprovalRejectHotkey': 'mod+shift+d',
+  // 🌟 新增：点歌时在主屏幕弹出点歌提示
+  'blive.requestToast': true,
+
+  // 🌟 新增：播放记录（记录播放超过 500ms 的曲目与真实播放时长）
+  'playHistory.enable': false,
+  'playHistory.records': '[]',
+
+  // 🌟 新增：实时音量（按系统/麦克风音量动态调整播放音量）
+  'volume.enable': false,
+  'volume.mode': 'direct',
+  // 正比模式
+  'volume.direct.min': 0.15,
+  'volume.direct.max': 0.85,
+  'volume.direct.smoothness': 0.08,
+  'volume.direct.window': 5,
+  'volume.direct.reduction': 0.2,
+  // 反比模式
+  'volume.inverse.base': 0.7,
+  'volume.inverse.range': 0.5,
+  'volume.inverse.voiceOnly': false,
+  'volume.inverse.thresholdEnable': false,
+  'volume.inverse.threshold': 0.3,
+  'volume.inverse.source': 'speaker',
 }
 
 

@@ -61,6 +61,8 @@ import SettingList from './components/SettingList.vue'
 import SettingDownload from './components/SettingDownload.vue'
 import SettingBlive from './components/SettingBlive.vue'
 import SettingAccount from './components/SettingAccount.vue'
+import SettingPlayHistory from './components/SettingPlayHistory.vue'
+import SettingVolume from './components/SettingVolume.vue'
 import SettingSync from './components/SettingSync/index.vue'
 import SettingOpenAPI from './components/SettingOpenAPI.vue'
 import SettingHotKey from './components/SettingHotKey.vue'
@@ -83,6 +85,8 @@ export default {
     SettingDownload,
     SettingBlive,
     SettingAccount,
+    SettingPlayHistory,
+    SettingVolume,
     SettingSync,
     SettingOpenAPI,
     SettingHotKey,
@@ -110,6 +114,8 @@ export default {
         { id: 'SettingDownload', title: t('setting__download') },
         { id: 'SettingBlive', title: t('setting__blive') },
         { id: 'SettingAccount', title: t('setting__account') },
+        // 🌟 实时音量（账号登录下方、快捷键上方）
+        { id: 'SettingVolume', title: t('setting__volume') },
         { id: 'SettingHotKey', title: t('setting__hot_key') },
         { id: 'SettingSync', title: t('setting__sync') },
         { id: 'SettingOpenAPI', title: t('setting__open_api') },
@@ -117,6 +123,8 @@ export default {
         { id: 'SettingOdc', title: t('setting__odc') },
         { id: 'SettingBackup', title: t('setting__backup') },
         { id: 'SettingOther', title: t('setting__other') },
+        // 🌟 播放记录
+        { id: 'SettingPlayHistory', title: t('setting__play_history') },
         { id: 'SettingUpdate', title: t('setting__update') },
         { id: 'SettingAbout', title: t('setting__about') },
       ]

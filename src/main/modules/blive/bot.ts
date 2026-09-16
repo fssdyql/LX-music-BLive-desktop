@@ -6,8 +6,9 @@ import { BLIVE_EVENT_NAME } from '@common/ipcNames'
 import { log } from '@common/utils'
 import https from 'node:https'
 import { broadcast as obsBroadcast } from './obsServer'
-
-export type BotStatus = 'disconnected' | 'connecting' | 'connected' | 'error'
+import { getPlatformSetting, getRoleConf, resolveRole, canSkip, getDanmakuKeywords } from './platformSetting'
+import { BILI } from './platform'
+import type { BotStatus } from './platform'
 
 export interface BotEvent {
   type: 'songRequest' | 'skip' | 'notThis' | 'withdraw' | 'log'
@@ -32,21 +33,13 @@ let queueUidCounts: Record<string, number> = {}
 
 const getSetting = () => global.lx.appSetting
 
-const parseJson = <T>(text: string, defaultValue: T): T => {
-  try {
-    return JSON.parse(text) as T
-  } catch {
-    return defaultValue
-  }
-}
-
 const emitStatus = (newStatus: BotStatus) => {
   status = newStatus
-  sendEvent(BLIVE_EVENT_NAME.bot_status, { status, uname: loginUname })
+  sendEvent(BLIVE_EVENT_NAME.bot_status, { status, uname: loginUname, platform: BILI })
 }
 
 const emitEvent = (event: BotEvent) => {
-  sendEvent(BLIVE_EVENT_NAME.bot_event, event)
+  sendEvent(BLIVE_EVENT_NAME.bot_event, { ...event, platform: BILI })
 }
 
 const emitLog = (text: string) => {
@@ -81,43 +74,9 @@ const httpGet = async(url: string, headers: Record<string, string>): Promise<any
 }
 
 // ============ 用户组解析 ============
+// 用户组、限额、切歌权限与防刷配置按平台读取（哔哩哔哩侧为 blive.bili.*），见 platformSetting.ts
 
-// 解析用户所属用户组：主播/手动绑定 > 房管 > 舰队 > 路人
-const resolveRole = (uid: string, isAdmin: boolean, guardLevel: number): string => {
-  const setting = getSetting()
-  const streamerId = setting['blive.anchorUid']
-  if (streamerId && uid == String(streamerId)) return 'admin' // 主播默认拥有所有权限
-  const customUsers = parseJson<Array<{ uid: string, name?: string, group: string }>>(setting['blive.customUsers'], [])
-  const bound = customUsers.find(u => String(u.uid) == uid)
-  if (bound?.group) return bound.group // 手动绑定优先于自动识别
-  if (isAdmin) return 'admin'
-  if (guardLevel > 0) return 'guard'
-  return 'user'
-}
-
-// 获取用户组的限额配置（内置组 / 自定义组），找不到时回退到路人
-const getRoleConf = (role: string): { max: number, cd: number } => {
-  const setting = getSetting()
-  switch (role) {
-    case 'admin': return { max: setting['blive.roleAdminMax'], cd: setting['blive.roleAdminCd'] }
-    case 'guard': return { max: setting['blive.roleGuardMax'], cd: setting['blive.roleGuardCd'] }
-    case 'user': return { max: setting['blive.roleUserMax'], cd: setting['blive.roleUserCd'] }
-  }
-  const customGroups = parseJson<Record<string, { max: number, cd: number }>>(setting['blive.customGroups'], {})
-  const g = customGroups[role]
-  if (g) return { max: parseInt(String(g.max)) || 0, cd: parseInt(String(g.cd)) || 0 }
-  return { max: setting['blive.roleUserMax'], cd: setting['blive.roleUserCd'] }
-}
-
-// 是否有切歌权限：主播始终可切；其余按用户组白名单判断
-const canSkip = (uid: string, isAdmin: boolean, guardLevel: number): boolean => {
-  const setting = getSetting()
-  const streamerId = setting['blive.anchorUid']
-  if (streamerId && uid == String(streamerId)) return true
-  const role = resolveRole(uid, isAdmin, guardLevel)
-  return parseJson<string[]>(setting['blive.skipGroups'], ['admin']).includes(role)
-}
-
+// 用户组的限额配置（内置组优先，其次自定义组）
 // ============ 弹幕处理 ============
 
 // 🌟 精确点歌-长歌名拼接：uid -> 等待拼接中的点歌信息
@@ -132,8 +91,8 @@ const pendingAppends = new Map<string, {
 // 冷却与限额判定通过后发出点歌事件（普通/模糊/精确点歌共用）
 const fireSongRequest = (uid: string, uname: string, isAdmin: boolean, guardLevel: number, songName: string, opts: { fuzzy?: boolean, exact?: boolean } = {}) => {
   if (!songName) return
-  const role = resolveRole(uid, isAdmin, guardLevel)
-  const conf = getRoleConf(role)
+  const role = resolveRole(BILI, uid, isAdmin, guardLevel)
+  const conf = getRoleConf(BILI, role)
   const userRec = userRecords.get(uid) ?? { count: 0, lastTime: 0 }
   const cdLeft = (conf.cd || 0) * 1000 - (Date.now() - userRec.lastTime)
   if (cdLeft > 0) {
@@ -193,14 +152,14 @@ const handleDanmaku = (msg: string, uid: string, uname: string, isAdmin: boolean
   }
 
   // 🌟 弹幕关键词过滤 —— 命中任一关键词的弹幕直接忽略
-  const dkws = parseJson<string[]>(setting['blive.danmakuKeywords'], []).filter(Boolean)
+  const dkws = getDanmakuKeywords(BILI)
   if (dkws.some(kw => msg.includes(kw))) return
 
   // 🌟 "不是这首" —— 点歌人(或房管/主播)切换到搜索快照的下一个结果
   const ntKw = setting['blive.notThisKeyword'] || '不是这首'
   if (msg == ntKw || msg.startsWith(ntKw)) {
     if (setting['blive.notThisEnabled']) {
-      const privileged = isAdmin || uid == String(setting['blive.anchorUid'])
+      const privileged = isAdmin || uid == String(getPlatformSetting(BILI, 'anchorUid', ''))
       emitEvent({ type: 'notThis', uid, uname, privileged })
     }
     return
@@ -209,7 +168,7 @@ const handleDanmaku = (msg: string, uid: string, uname: string, isAdmin: boolean
   // 🌟 弹幕切歌 —— 命中切歌前缀词且用户组有权限（主播始终可切）
   const skKw = (setting['blive.skipPrefix'] || '切歌').trim()
   if (skKw && (msg == skKw || msg.startsWith(skKw))) {
-    if (!canSkip(uid, isAdmin, guardLevel)) {
+    if (!canSkip(BILI, uid, isAdmin, guardLevel)) {
       emitLog(`[切歌] ${uname} 所在用户组无切歌权限，已忽略`)
       emitObsFail('skip-denied', uname, '', '权限不足')
       return
@@ -261,8 +220,7 @@ const handleDanmaku = (msg: string, uid: string, uname: string, isAdmin: boolean
 
 export const connect = async() => {
   disconnect()
-  const setting = getSetting()
-  const roomId = parseInt(setting['blive.roomId'])
+  const roomId = parseInt(getPlatformSetting(BILI, 'roomId', ''))
   if (!roomId) {
     emitLog('[错误] 未配置直播间房间号')
     emitStatus('error')
@@ -272,7 +230,7 @@ export const connect = async() => {
   emitStatus('connecting')
 
   const options: { headers?: Record<string, string>, uid?: number } = {}
-  let rawCookie = setting['blive.cookie'] || ''
+  let rawCookie = getPlatformSetting(BILI, 'cookie', '')
   let cookieStr = ''
   let loginUid = 0
 
@@ -352,7 +310,7 @@ export const disconnect = () => {
   emitStatus('disconnected')
 }
 
-export const getStatus = () => ({ status, uname: loginUname })
+export const getStatus = () => ({ status, uname: loginUname, platform: BILI })
 
 // 渲染进程同步当前点歌队列中各 uid 的歌曲数量（用于限额判定）
 export const setQueueUidCounts = (counts: Record<string, number>) => {

@@ -2,19 +2,38 @@
 import { mainHandle, mainOn } from '@common/mainIpc'
 import { BLIVE_EVENT_NAME } from '@common/ipcNames'
 import * as bot from './bot'
+import * as douyin from './douyin'
 import * as obs from './obsServer'
 import * as mfHost from './mfHost'
 import * as bilibili from './bilibili'
+import * as volumeMonitor from './volumeMonitor'
+import { getEnabledPlatforms, type BlivePlatform, type ChatBot } from './platform'
 
 export default () => {
-  // 弹幕机器人控制
-  mainHandle<{ action: string, data?: any }, any>(BLIVE_EVENT_NAME.bot_action, async({ params }) => {
+  // 弹幕机器人控制：按当前启用的平台分发（双平台模式下同时连接）
+  mainHandle<{ action: string, data?: any, platform?: BlivePlatform }, any>(BLIVE_EVENT_NAME.bot_action, async({ params }) => {
+    // 未指定平台时作用于全部已启用平台；指定时只作用于该平台
+    const platforms = params.platform ? [params.platform] : getEnabledPlatforms()
+    const bots: ChatBot[] = platforms.map(platform => platform == 'douyin' ? douyin : bot)
+
     switch (params.action) {
-      case 'connect': return bot.connect()
-      case 'disconnect': bot.disconnect(); break
-      case 'status': return bot.getStatus()
-      case 'queue_mirror': bot.setQueueUidCounts(params.data); break
-      case 'reset_cd': bot.resetUserCd(params.data); break
+      case 'connect':
+        await Promise.all(bots.map(async b => b.connect()))
+        break
+      case 'disconnect':
+        bots.forEach(b => { b.disconnect() })
+        break
+      case 'status': {
+        const list = bots.map(b => b.getStatus())
+        // 单平台时保持旧的返回结构，双平台时返回每个平台的状态列表
+        return list.length == 1 ? list[0] : list
+      }
+      case 'queue_mirror':
+        bots.forEach(b => { b.setQueueUidCounts(params.data) })
+        break
+      case 'reset_cd':
+        bots.forEach(b => { b.resetUserCd(params.data) })
+        break
     }
   })
 
@@ -81,6 +100,15 @@ export default () => {
       // 🌟 清除内嵌网页会话缓存的 Cookie
       case 'clear_cookies': return bilibili.clearWebCookies()
       case 'lock_room': bilibili.setRoomLock(params.data ?? null); break
+    }
+  })
+
+  // 实时音量：系统/麦克风音量采集
+  mainHandle<{ action: string, data?: any }, any>(BLIVE_EVENT_NAME.volume_action, async({ params }) => {
+    switch (params.action) {
+      case 'start': return volumeMonitor.startMonitor()
+      case 'stop': volumeMonitor.stopMonitor(); break
+      case 'status': return { running: volumeMonitor.isMonitorRunning(), sample: volumeMonitor.getLatestSample() }
     }
   })
 }

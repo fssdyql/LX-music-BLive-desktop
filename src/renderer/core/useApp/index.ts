@@ -6,6 +6,7 @@ import { appSetting } from '@renderer/store/setting'
 import useSync from './useSync'
 import useOpenAPI from './useOpenAPI'
 import useBlive from './useBlive'
+import { initPlayHistory } from '@renderer/store/playHistory'
 import useStatusbarLyric from './useStatusbarLyric'
 import useUpdate from './useUpdate'
 import useDataInit from './useDataInit'
@@ -65,6 +66,8 @@ export default () => {
     // 初始化我的列表、下载列表等数据
     void initData().then(() => {
       initPlayer()
+      // 🌟 播放记录（在播放器初始化后启动，才能收到 playerPlaying 等事件）
+      initPlayHistory()
       handleEnvParams(envParams) // 处理传入的启动参数
       void initDeeplink(envParams)
       void initSyncService()

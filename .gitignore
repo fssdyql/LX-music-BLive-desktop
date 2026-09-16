@@ -72,4 +72,3 @@ publish/utils/githubToken.js
 
 src/**/*-internal.js
 /.vs/lx-music-desktop.slnx/FileContentIndex
-.vs/

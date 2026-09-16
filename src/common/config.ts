@@ -50,10 +50,12 @@ export const windowSizeList: WindowSize[] = [
   },
 ]
 
-// 导航/内嵌网页白名单：直播间页内嵌哔哩哔哩网页（登录页/直播间页）需要放行，
+// 导航/内嵌网页白名单：直播间页内嵌哔哩哔哩/抖音网页（登录页/直播间页）需要放行，
 // 否则 will-attach-webview / will-navigate 守卫会阻止 webview 加载导致页面空白
 export const navigationUrlWhiteList: RegExp[] = [
   /^https:\/\/(?:[\w-]+\.)*bilibili\.com(?:\/|$)/,
+  // 抖音直播间与登录页（含扫码登录后的跳转域名）
+  /^https:\/\/(?:[\w-]+\.)*douyin\.com(?:\/|$)/,
 ]
 
 // 基础黑白色

@@ -18,6 +18,7 @@ import {
   onBliveBotEvent,
 } from '@renderer/utils/ipc'
 import { bliveState, requestMetas, addLog, type BliveMFPluginInfo } from './state'
+import type { BlivePlatform } from './platform'
 import { addSongRequestRecord, updateSongRequestRecordMusic } from './songRequestRecord'
 import { parse as parseLyric } from './lyricParser'
 // 🌟 任务5：各内置源的搜索联想词模块（模糊搜索点歌用）
@@ -349,7 +350,62 @@ const searchRequestMusic = async(songName: string, exact = false): Promise<LX.Mu
   }
 }
 
-export const handleSongRequest = async(uid: string, uname: string, role: string, songName: string, fuzzy = false, exact = false) => {
+// ==================== 🌟 点歌审批 / 点歌提示 ====================
+
+let approvalSeq = 0
+
+// 点歌时在主屏幕弹出提示（显示点歌人与歌名，数秒后自动消失）
+const showRequestToast = (platform: BlivePlatform, uname: string, songName: string) => {
+  if (!appSetting['blive.requestToast']) return
+  bliveState.requestToast = { id: `toast_${++approvalSeq}`, platform, uname, songName }
+}
+
+// 提交一条待审批的点歌申请（开启「点歌时向主播申请」时使用）
+const pushApproval = (platform: BlivePlatform, uid: string, uname: string, role: string, songName: string, fuzzy: boolean, exact: boolean) => {
+  bliveState.pendingRequests.push({
+    id: `req_${++approvalSeq}`,
+    platform,
+    uid,
+    uname,
+    role,
+    songName,
+    fuzzy,
+    exact,
+    time: Date.now(),
+  })
+  addLog(`[点歌申请] ${uname} 申请点歌「${songName}」，等待主播审批`)
+}
+
+// 审批通过：按正常点歌流程处理
+export const approveSongRequest = async(id: string) => {
+  const index = bliveState.pendingRequests.findIndex(item => item.id == id)
+  if (index < 0) return
+  const [request] = bliveState.pendingRequests.splice(index, 1)
+  addLog(`[点歌申请] 已同意 ${request.uname} 的点歌: ${request.songName}`)
+  await handleSongRequest(request.uid, request.uname, request.role, request.songName, request.fuzzy, request.exact, true)
+}
+
+// 审批拒绝
+export const rejectSongRequest = (id: string) => {
+  const index = bliveState.pendingRequests.findIndex(item => item.id == id)
+  if (index < 0) return
+  const [request] = bliveState.pendingRequests.splice(index, 1)
+  addLog(`[点歌申请] 已拒绝 ${request.uname} 的点歌: ${request.songName}`)
+  broadcastAlert({ type: 'reject', user: request.uname, song: request.songName })
+}
+
+// 清空缺省平台标记（修改点歌来源等设置后，撤销上次记录的平台）
+export const clearPendingRequests = () => {
+  bliveState.pendingRequests.length = 0
+}
+
+export const handleSongRequest = async(uid: string, uname: string, role: string, songName: string, fuzzy = false, exact = false, approved = false, platform: BlivePlatform = 'bilibili') => {
+  // 🌟 点歌时向主播申请：先入待审批队列，由主播在弹窗中同意后才真正入队
+  if (appSetting['blive.requestApproval'] && !approved) {
+    addLog(`[点歌申请][${role}] ${uname}: ${songName}`)
+    pushApproval(platform, uid, uname, role, songName, fuzzy, exact)
+    return
+  }
   // 🌟 任务5：模糊搜索点歌 —— 先取搜索联想词，命中则用联想词作为搜索关键词
   if (fuzzy) {
     const suggested = await getFuzzyKeyword(songName)
@@ -362,6 +418,8 @@ export const handleSongRequest = async(uid: string, uname: string, role: string,
   }
   addLog(`[弹幕点歌][${role}]${exact ? '[精确]' : ''} ${uname}: ${songName}`)
   broadcastAlert({ type: 'add', user: uname, song: songName })
+  // 🌟 主屏幕点歌提示
+  showRequestToast(platform, uname, songName)
 
   let candidates: LX.Music.MusicInfo[] = []
   try {
@@ -498,9 +556,9 @@ export const handleWithdraw = async(uid: string, uname: string, songName: string
   broadcastAlert({ type: 'withdraw-fail', user: uname, song: songName.trim(), reason: kw ? '没有找到你点的这首歌' : '你没有等待中的点歌' })
 }
 
-// 手动点歌（直播间页）
-export const manualAddSong = async(songName: string) => {
-  await handleSongRequest('manual', '手动添加', 'admin', songName)
+// 手动点歌（直播间页）：主播自己操作，跳过审批
+export const manualAddSong = async(songName: string, platform: BlivePlatform = 'bilibili') => {
+  await handleSongRequest('manual', '手动添加', 'admin', songName, false, false, true, platform)
 }
 
 // ==================== 播放调度（由 core/player/action.ts playNext 调用） ====================
@@ -780,12 +838,12 @@ export const importMfSheet = async(url: string): Promise<{ success: boolean, msg
 
 // ==================== 服务控制 ====================
 
-export const connectBot = async() => {
-  await sendBliveBotAction({ action: 'connect' })
+export const connectBot = async(platform?: BlivePlatform) => {
+  await sendBliveBotAction({ action: 'connect', platform })
 }
 
-export const disconnectBot = async() => {
-  await sendBliveBotAction({ action: 'disconnect' })
+export const disconnectBot = async(platform?: BlivePlatform) => {
+  await sendBliveBotAction({ action: 'disconnect', platform })
 }
 
 export const startObs = async() => {
@@ -817,12 +875,14 @@ export const stopObs = async() => {
 export const startBlive = async() => {
   await getListMusics(LIST_IDS.BLIVE) // 预载点歌歌单
   await loadMfPlugins().catch(() => {})
-  if (appSetting['blive.roomId']) void connectBot()
+  // 🌟 按当前平台模式连接：双平台模式下两个平台各自连接
+  if (appSetting['blive.enable']) void connectBot()
   if (appSetting['blive.obsEnable']) void startObs()
   void mirrorQueue()
 }
 
 export const stopBlive = async() => {
+  bliveState.pendingRequests.length = 0
   void disconnectBot()
   if (bliveState.obsRunning) void stopObs()
 }
@@ -835,15 +895,22 @@ export const initBlive = () => {
   initialized = true
 
   onBliveBotStatus(({ params }) => {
-    bliveState.botStatus = params.status as typeof bliveState.botStatus
-    bliveState.botUname = params.uname
+    const platform: BlivePlatform = params.platform == 'douyin' ? 'douyin' : 'bilibili'
+    bliveState.botStatuses[platform] = params.status as typeof bliveState.botStatus
+    bliveState.botUnames[platform] = params.uname
+    // 旧字段保持指向哔哩哔哩，兼容既有界面
+    if (platform == 'bilibili') {
+      bliveState.botStatus = params.status as typeof bliveState.botStatus
+      bliveState.botUname = params.uname
+    }
   })
 
   onBliveBotEvent(({ params }) => {
     if (!appSetting['blive.enable']) return
+    const platform: BlivePlatform = params.platform == 'douyin' ? 'douyin' : 'bilibili'
     switch (params.type) {
       case 'songRequest':
-        void handleSongRequest(params.uid ?? '', params.uname ?? '', params.role ?? '', params.text ?? '', !!params.fuzzy, !!params.exact)
+        void handleSongRequest(params.uid ?? '', params.uname ?? '', params.role ?? '', params.text ?? '', !!params.fuzzy, !!params.exact, false, platform)
         break
       case 'skip':
         void handleSkip(params.uname ?? '')

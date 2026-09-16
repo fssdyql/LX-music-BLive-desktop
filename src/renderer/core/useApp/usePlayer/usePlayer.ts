@@ -29,6 +29,7 @@ import { appSetting } from '@renderer/store/setting'
 
 import useLyric from './useLyric'
 import useVolume from './useVolume'
+import useDynamicVolume from './useDynamicVolume'
 import useWatchList from './useWatchList'
 import { HOTKEY_PLAYER } from '@common/hotKey'
 import { playNext, pause, playPrev, togglePlay, collectMusic, uncollectMusic, dislikeMusic } from '@renderer/core/player'
@@ -47,6 +48,8 @@ export default () => {
   usePlayEvent()
   useLyric()
   useVolume()
+  // 🌟 实时音量：按系统音量动态调整播放音量（在 useVolume 之后初始化，避免被设置值覆盖）
+  useDynamicVolume()
   useMaxOutputChannelCount()
   useSoundEffect()
   usePlaybackRate()

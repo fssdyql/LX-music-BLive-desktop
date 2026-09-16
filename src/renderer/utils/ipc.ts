@@ -188,8 +188,9 @@ export const openAccountLoginWindow = async(params: { source: string, url: strin
 }
 
 // ==================== 直播间点歌 ====================
-export const sendBliveBotAction = async<T = unknown>(action: { action: string, data?: any }): Promise<T> => {
-  return rendererInvoke<{ action: string, data?: any }, T>(BLIVE_EVENT_NAME.bot_action, action)
+// 🌟 指定 platform 时只控制该平台的机器人；不指定则作用于当前启用的全部平台
+export const sendBliveBotAction = async<T = unknown>(action: { action: string, data?: any, platform?: 'bilibili' | 'douyin' }): Promise<T> => {
+  return rendererInvoke<{ action: string, data?: any, platform?: 'bilibili' | 'douyin' }, T>(BLIVE_EVENT_NAME.bot_action, action)
 }
 export const sendBliveObsAction = async<T = unknown>(action: { action: string, data?: any }): Promise<T> => {
   return rendererInvoke<{ action: string, data?: any }, T>(BLIVE_EVENT_NAME.obs_action, action)
@@ -203,13 +204,22 @@ export const sendBliveBilibiliApi = async<T = unknown>(action: { action: string,
 export const sendBliveObsBroadcast = (type: string, data: any) => {
   rendererSend(BLIVE_EVENT_NAME.obs_broadcast, { type, data })
 }
-export const onBliveBotStatus = (listener: LX.IpcRendererEventListenerParams<{ status: string, uname: string }>): RemoveListener => {
+export const sendBliveVolumeAction = async<T = unknown>(action: { action: string, data?: any }): Promise<T> => {
+  return rendererInvoke<{ action: string, data?: any }, T>(BLIVE_EVENT_NAME.volume_action, action)
+}
+export const onBliveVolumeSample = (listener: LX.IpcRendererEventListenerParams<{ speaker: number, microphone: number, time: number }>): RemoveListener => {
+  rendererOn(BLIVE_EVENT_NAME.volume_sample, listener)
+  return () => {
+    rendererOff(BLIVE_EVENT_NAME.volume_sample, listener)
+  }
+}
+export const onBliveBotStatus = (listener: LX.IpcRendererEventListenerParams<{ status: string, uname: string, platform?: 'bilibili' | 'douyin' }>): RemoveListener => {
   rendererOn(BLIVE_EVENT_NAME.bot_status, listener)
   return () => {
     rendererOff(BLIVE_EVENT_NAME.bot_status, listener)
   }
 }
-export const onBliveBotEvent = (listener: LX.IpcRendererEventListenerParams<{ type: 'songRequest' | 'skip' | 'notThis' | 'withdraw' | 'log', uid?: string, uname?: string, role?: string, text?: string, privileged?: boolean, fuzzy?: boolean, exact?: boolean }>): RemoveListener => {
+export const onBliveBotEvent = (listener: LX.IpcRendererEventListenerParams<{ type: 'songRequest' | 'skip' | 'notThis' | 'withdraw' | 'log', uid?: string, uname?: string, role?: string, text?: string, privileged?: boolean, fuzzy?: boolean, exact?: boolean, platform?: 'bilibili' | 'douyin' }>): RemoveListener => {
   rendererOn(BLIVE_EVENT_NAME.bot_event, listener)
   return () => {
     rendererOff(BLIVE_EVENT_NAME.bot_event, listener)
