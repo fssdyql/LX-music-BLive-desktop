@@ -9,215 +9,121 @@ export const createSignature = (time, str) => {
   return { sign, deviceId }
 }
 
+const pending = new Map()
+
 export default {
   limit: 20,
   total: 0,
   page: 0,
   allPage: 1,
 
-  // 旧版API
-  // musicSearch(str, page, limit) {
-  //   const searchRequest = httpFetch(`http://pd.musicapp.migu.cn/MIGUM2.0/v1.0/content/search_all.do?ua=Android_migu&version=5.0.1&text=${encodeURIComponent(str)}&pageNo=${page}&pageSize=${limit}&searchSwitch=%7B%22song%22%3A1%2C%22album%22%3A0%2C%22singer%22%3A0%2C%22tagSong%22%3A0%2C%22mvSong%22%3A0%2C%22songlist%22%3A0%2C%22bestShow%22%3A1%7D`, {
-  // searchRequest = httpFetch(`http://pd.musicapp.migu.cn/MIGUM2.0/v1.0/content/search_all.do?ua=Android_migu&version=5.0.1&text=${encodeURIComponent(str)}&pageNo=${page}&pageSize=${limit}&searchSwitch=%7B%22song%22%3A1%2C%22album%22%3A0%2C%22singer%22%3A0%2C%22tagSong%22%3A0%2C%22mvSong%22%3A0%2C%22songlist%22%3A0%2C%22bestShow%22%3A1%7D`, {
-  // searchRequest = httpFetch(`http://jadeite.migu.cn:7090/music_search/v2/search/searchAll?sid=4f87090d01c84984a11976b828e2b02c18946be88a6b4c47bcdc92fbd40762db&isCorrect=1&isCopyright=1&searchSwitch=%7B%22song%22%3A1%2C%22album%22%3A0%2C%22singer%22%3A0%2C%22tagSong%22%3A1%2C%22mvSong%22%3A0%2C%22bestShow%22%3A1%2C%22songlist%22%3A0%2C%22lyricSong%22%3A0%7D&pageSize=${limit}&text=${encodeURIComponent(str)}&pageNo=${page}&sort=0`, {
-  // searchRequest = httpFetch(`https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/search_all.do?isCopyright=1&isCorrect=1&pageNo=${page}&pageSize=${limit}&searchSwitch={%22song%22:1,%22album%22:0,%22singer%22:0,%22tagSong%22:0,%22mvSong%22:0,%22songlist%22:0,%22bestShow%22:0}&sort=0&text=${encodeURIComponent(str)}`)
-  //   // searchRequest = httpFetch(`http://jadeite.migu.cn:7090/music_search/v2/search/searchAll?sid=4f87090d01c84984a11976b828e2b02c18946be88a6b4c47bcdc92fbd40762db&isCorrect=1&isCopyright=1&searchSwitch=%7B%22song%22%3A1%2C%22album%22%3A0%2C%22singer%22%3A0%2C%22tagSong%22%3A1%2C%22mvSong%22%3A0%2C%22bestShow%22%3A1%2C%22songlist%22%3A0%2C%22lyricSong%22%3A0%7D&pageSize=${limit}&text=${encodeURIComponent(str)}&pageNo=${page}&sort=0`, {
-  //     headers: {
-  //       // sign: 'c3b7ae985e2206e97f1b2de8f88691e2',
-  //       // timestamp: 1578225871982,
-  //       // appId: 'yyapp2',
-  //       // mode: 'android',
-  //       // ua: 'Android_migu',
-  //       // version: '6.9.4',
-  //       osVersion: 'android 7.0',
-  //       'User-Agent': 'okhttp/3.9.1',
-  //     },
-  //   })
-  //   // searchRequest = httpFetch(`https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/search_all.do?isCopyright=1&isCorrect=1&pageNo=${page}&pageSize=${limit}&searchSwitch={%22song%22:1,%22album%22:0,%22singer%22:0,%22tagSong%22:0,%22mvSong%22:0,%22songlist%22:0,%22bestShow%22:0}&sort=0&text=${encodeURIComponent(str)}`)
-  //   return searchRequest.promise.then(({ body }) => body)
-  // },
-  // handleResult(rawData) {
-  //   // console.log(rawData)
-  //   let ids = new Set()
-  //   const list = []
-  //   rawData.forEach(item => {
-  //     if (ids.has(item.id)) return
-  //     ids.add(item.id)
-  //     const types = []
-  //     const _types = {}
-  //     item.newRateFormats && item.newRateFormats.forEach(type => {
-  //       let size
-  //       switch (type.formatType) {
-  //         case 'PQ':
-  //           size = sizeFormate(type.size ?? type.androidSize)
-  //           types.push({ type: '128k', size })
-  //           _types['128k'] = {
-  //             size,
-  //           }
-  //           break
-  //         case 'HQ':
-  //           size = sizeFormate(type.size ?? type.androidSize)
-  //           types.push({ type: '320k', size })
-  //           _types['320k'] = {
-  //             size,
-  //           }
-  //           break
-  //         case 'SQ':
-  //           size = sizeFormate(type.size ?? type.androidSize)
-  //           types.push({ type: 'flac', size })
-  //           _types.flac = {
-  //             size,
-  //           }
-  //           break
-  //         case 'ZQ':
-  //           size = sizeFormate(type.size ?? type.androidSize)
-  //           types.push({ type: 'flac24bit', size })
-  //           _types.flac24bit = {
-  //             size,
-  //           }
-  //           break
-  //       }
-  //     })
-
-  //     const albumNInfo = item.albums && item.albums.length
-  //       ? {
-  //           id: item.albums[0].id,
-  //           name: item.albums[0].name,
-  //         }
-  //       : {}
-
-  //     list.push({
-  //       singer: this.getSinger(item.singers),
-  //       name: item.name,
-  //       albumName: albumNInfo.name,
-  //       albumId: albumNInfo.id,
-  //       songmid: item.songId,
-  //       copyrightId: item.copyrightId,
-  //       source: 'mg',
-  //       interval: null,
-  //       img: item.imgItems && item.imgItems.length ? item.imgItems[0].img : null,
-  //       lrc: null,
-  //       lrcUrl: item.lyricUrl,
-  //       mrcUrl: item.mrcurl,
-  //       trcUrl: item.trcUrl,
-  //       otherSource: null,
-  //       types,
-  //       _types,
-  //       typeUrl: {},
-  //     })
-  //   })
-  //   return list
-  // },
-
-  musicSearch(str, page, limit) {
-    const time = Date.now().toString()
-    const signData = createSignature(time, str)
-    const searchRequest = httpFetch(`https://jadeite.migu.cn/music_search/v3/search/searchAll?isCorrect=0&isCopyright=1&searchSwitch=%7B%22song%22%3A1%2C%22album%22%3A0%2C%22singer%22%3A0%2C%22tagSong%22%3A1%2C%22mvSong%22%3A0%2C%22bestShow%22%3A1%2C%22songlist%22%3A0%2C%22lyricSong%22%3A0%7D&pageSize=${limit}&text=${encodeURIComponent(str)}&pageNo=${page}&sort=0&sid=USS`, {
-      headers: {
-        uiVersion: 'A_music_3.6.1',
-        deviceId: signData.deviceId,
-        timestamp: time,
-        sign: signData.sign,
-        channel: '0146921',
-        'User-Agent': 'Mozilla/5.0 (Linux; U; Android 11.0.0; zh-cn; MI 11 Build/OPR1.170623.032) AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0 Mobile Safari/534.30',
-      },
-    })
-    return searchRequest.promise.then(({ body }) => body)
+  musicSearch(str, page, limit, category = 'song') {
+    const key = JSON.stringify([category, str, page, limit])
+    if (!pending.has(key)) {
+      const request = this.fetchSearch(str, page, limit, category).finally(() => pending.delete(key))
+      pending.set(key, request)
+    }
+    return pending.get(key)
+  },
+  async fetchSearch(str, page, limit, category) {
+    const switches = { song: 0, album: 0, singer: 0, tagSong: 0, mvSong: 0, bestShow: 0, songlist: 0, lyricSong: 0, [category]: 1 }
+    const params = new URLSearchParams({ text: str, pageNo: page, pageSize: limit, searchSwitch: JSON.stringify(switches), isCorrect: 0, isCopyright: 1, sort: 0, sid: 'USS' })
+    const urls = ['https://c.musicapp.migu.cn/MIGUM2.0/v1.0/content/search_all.do', 'https://jadeite.migu.cn/music_search/v3/search/searchAll']
+    for (const [index, url] of urls.entries()) {
+      const timestamp = String(Date.now())
+      const { sign, deviceId } = createSignature(timestamp, str)
+      try {
+        const { body } = await httpFetch(url + '?' + params.toString(), {
+          timeout: index ? 6500 : 3500,
+          headers: { uiVersion: 'A_music_3.6.1', deviceId, timestamp, sign, channel: '0146921', 'User-Agent': 'Mozilla/5.0 (Linux; Android 11; MI 11) AppleWebKit/534.30' },
+        }).promise
+        const data = body?.[category + 'ResultData']
+        const rows = category === 'song' ? data?.resultList : data?.result ?? data?.resultList
+        if (body?.code !== '000000' || !data) continue
+        if (Number(data.totalCount) === 0 && !rows?.length) return body
+        if (!Array.isArray(rows)) continue
+        if (category === 'song' && rows.length && !rows.flat().some(row => (row?.songId || row?.id) && row.copyrightId)) continue
+        if (rows.length || page > 1) return body
+      } catch (err) {
+        if (index) throw err
+      }
+    }
+    throw new Error('Invalid MG search response')
   },
   filterData(rawData) {
-    // console.log(rawData)
     const list = []
     const ids = new Set()
 
-    rawData.forEach(item => {
-      item.forEach(data => {
-        if (!data.songId || !data.copyrightId || ids.has(data.copyrightId)) return
-        ids.add(data.copyrightId)
+    rawData.flat().forEach(data => {
+      const songId = data?.songId || data?.id
+      if (!songId || !data.copyrightId || ids.has(data.copyrightId)) return
+      ids.add(data.copyrightId)
 
-        const types = []
-        const _types = {}
-        data.audioFormats && data.audioFormats.forEach(type => {
-          let size
-          switch (type.formatType) {
-            case 'PQ':
-              size = sizeFormate(type.asize ?? type.isize)
-              types.push({ type: '128k', size })
-              _types['128k'] = {
-                size,
-              }
-              break
-            case 'HQ':
-              size = sizeFormate(type.asize ?? type.isize)
-              types.push({ type: '320k', size })
-              _types['320k'] = {
-                size,
-              }
-              break
-            case 'SQ':
-              size = sizeFormate(type.asize ?? type.isize)
-              types.push({ type: 'flac', size })
-              _types.flac = {
-                size,
-              }
-              break
-            case 'ZQ24':
-              size = sizeFormate(type.asize ?? type.isize)
-              types.push({ type: 'flac24bit', size })
-              _types.flac24bit = {
-                size,
-              }
-              break
-          }
-        })
+      const types = []
+      const _types = {}
+      const formats = [data.audioFormats, data.newRateFormats, data.rateFormats].find(list => Array.isArray(list) && list.length) ?? []
+      formats.forEach(type => {
+        const bytes = Number(type?.asize || type?.isize || type?.size)
+        const size = bytes > 0 ? sizeFormate(bytes) : null
+        switch (type?.formatType) {
+          case 'PQ':
+            types.push({ type: '128k', size })
+            _types['128k'] = {
+              size,
+            }
+            break
+          case 'HQ':
+            types.push({ type: '320k', size })
+            _types['320k'] = {
+              size,
+            }
+            break
+          case 'SQ':
+            types.push({ type: 'flac', size })
+            _types.flac = {
+              size,
+            }
+            break
+          case 'ZQ24':
+            types.push({ type: 'flac24bit', size })
+            _types.flac24bit = {
+              size,
+            }
+            break
+        }
+      })
 
-        let img = data.img3 || data.img2 || data.img1 || null
-        if (img && !/https?:/.test(data.img3)) img = 'http://d.musicapp.migu.cn' + img
+      let img = data.img3 || data.img2 || data.img1 || data.imgItems?.[0]?.img || null
+      if (img && !/https?:/.test(img)) img = 'https://d.musicapp.migu.cn' + img
 
-        list.push({
-          singer: formatSingerName(data.singerList),
-          name: data.name,
-          albumName: data.album,
-          albumId: data.albumId,
-          songmid: data.songId,
-          copyrightId: data.copyrightId,
-          source: 'mg',
-          interval: formatPlayTime(data.duration),
-          img,
-          lrc: null,
-          lrcUrl: data.lrcUrl,
-          mrcUrl: data.mrcurl,
-          trcUrl: data.trcUrl,
-          types,
-          _types,
-          typeUrl: {},
-        })
+      list.push({
+        singer: formatSingerName(data.singerList ?? data.singers ?? []),
+        name: data.name,
+        albumName: data.album ?? data.albums?.[0]?.name,
+        albumId: data.albumId ?? data.albums?.[0]?.id,
+        songmid: songId,
+        copyrightId: data.copyrightId,
+        source: 'mg',
+        interval: data.duration ? formatPlayTime(data.duration) : null,
+        img,
+        lrc: null,
+        lrcUrl: data.lrcUrl ?? data.lyricUrl,
+        mrcUrl: data.mrcurl ?? data.mrcUrl,
+        trcUrl: data.trcUrl,
+        types,
+        _types,
+        typeUrl: {},
       })
     })
     return list
   },
-  search(str, page = 1, limit, retryNum = 0) {
-    if (++retryNum > 3) return Promise.reject(new Error('try max num'))
-    if (limit == null) limit = this.limit
-    // http://newlyric.kuwo.cn/newlyric.lrc?62355680
-    return this.musicSearch(str, page, limit).then(result => {
-      // console.log(result)
-      if (!result || result.code !== '000000') return Promise.reject(new Error(result ? result.info : '搜索失败'))
-      const songResultData = result.songResultData || { resultList: [], totalCount: 0 }
-
-      let list = this.filterData(songResultData.resultList)
-      if (list == null) return this.search(str, page, limit, retryNum)
-
-      this.total = parseInt(songResultData.totalCount)
-      this.page = page
-      this.allPage = Math.ceil(this.total / limit)
-
-      return {
-        list,
-        allPage: this.allPage,
-        limit,
-        total: this.total,
-        source: 'mg',
-      }
-    })
+  async search(str, page = 1, limit) {
+    limit = Math.min(limit ?? this.limit, this.limit)
+    const { songResultData } = await this.musicSearch(str, page, limit)
+    const rows = songResultData.resultList ?? []
+    const list = this.filterData(rows)
+    if (rows.length && !list.length) throw new Error('Invalid MG song data')
+    const total = Number(songResultData.totalCount ?? list.length)
+    return { list, allPage: Math.ceil(total / limit), limit, total, source: 'mg' }
   },
 }

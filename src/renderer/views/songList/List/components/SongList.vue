@@ -41,6 +41,7 @@ import { useRoute, useRouter } from '@common/utils/vueRouter'
 
 const props = withDefaults(defineProps<{
   listInfo: ListInfo
+  catalog?: boolean
   visibleSource?: boolean
 }>(), {
   visibleSource: false,
@@ -51,7 +52,7 @@ const route = useRoute()
 
 const dom_list_ref = ref<HTMLElement | null>(null)
 
-const emit = defineEmits(['toggle-page'])
+const emit = defineEmits(['toggle-page', 'select'])
 
 
 const togglePage = (page: number) => {
@@ -59,6 +60,10 @@ const togglePage = (page: number) => {
 }
 
 const toDetail = (info: ListInfoItem) => {
+  if (props.catalog) {
+    emit('select', info)
+    return
+  }
   void router.push({
     path: '/songList/detail',
     query: {

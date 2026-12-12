@@ -2,7 +2,7 @@
 
 <h1 align="center">LX Music BLive 桌面版</h1>
 
-<p align="center">一个基于 Electron & Vue 开发的音乐软件，在 <a href="https://github.com/lyswhut/lx-music-desktop">LX Music 桌面版</a> 的基础上加入了 <b>多平台直播间弹幕点歌</b>、<b>实时音量</b>、<b>播放记录</b>、<b>MusicFree 插件框架</b>、<b>五平台账号登录</b> 等大量增强功能</p>
+<p align="center">一个基于 Electron & Vue 开发的音乐软件，在 <a href="https://github.com/lyswhut/lx-music-desktop">LX Music 桌面版</a> 的基础上加入了 <b>多平台直播间弹幕点歌</b>、<b>专辑与歌手搜索</b>、<b>播放记录</b>、<b>MusicFree 插件框架</b>、<b>五平台账号登录</b> 等大量增强功能</p>
 
 <p align="center">
   <a href="https://github.com/fssdyql/LX-music-BLive-desktop/releases"><img src="https://img.shields.io/github/v/release/fssdyql/LX-music-BLive-desktop?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC" alt="release"></a>
@@ -14,9 +14,9 @@
 
 ## 说明
 
-本项目是 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop) 的第三方增强版本，保留原版全部功能，并整合了 [ikun-music-desktop](https://github.com/Huibq/ikun-music-desktop) 的更高音质支持。
+本项目是 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop) 的第三方增强版本，沿用原版的核心播放和歌单功能，并整合了 [ikun-music-desktop](https://github.com/Huibq/ikun-music-desktop) 的更高音质支持。
 
-当前版本：**v0.2.0**（已同步上游 lx-music-desktop **v2.12.5**）。
+当前版本：**BLive v0.2.2**，已同步上游 lx-music-desktop **v2.12.7** 的相关更新。[本次更新说明](./publish/RELEASE-v0.2.2.md) · [完整更新记录](./CHANGELOG.md)
 
 > **⚠️ 本软件完全免费且永久免费！** 如果你是付费购买得到的本软件，说明你遇到了倒卖的骗子，请立即差评退款并举报商家！本软件没有客服，也没有微信公众号之类的所谓「官方账号」，谨防被骗！
 
@@ -34,7 +34,7 @@
 
 ## 📥 下载安装
 
-前往 [Releases 发布页](https://github.com/fssdyql/LX-music-BLive-desktop/releases) 下载最新版安装包。
+前往 [Releases 发布页](https://github.com/fssdyql/LX-music-BLive-desktop/releases) 下载最新版安装包。Windows 64 位用户请选择 `LX-music-BLive-Desktop-v0.2.2-x64-Setup.exe`，直接运行安装即可。`latest.yml` 供自动更新使用，无需手动打开。
 
 软件内置更新检查与自动更新（设置 → 软件更新），更新源即本仓库的 Releases。
 
@@ -75,15 +75,26 @@
 
 <p><img width="100%" src="./doc/images/blive-page.png" alt="直播间页"></p>
 
-### 🎚️ 实时音量（按系统音量动态调整）
+### 专辑与歌手搜索
 
-在「设置 → 实时音量」中开启后，播放音乐时会根据系统（或麦克风）音量动态调整播放音量，适合在玩游戏等场景下既听得清音乐、又不遮挡游戏声音。
+在搜索页切换「专辑」或「歌手」，也可在歌曲列表右键选择查看歌手或专辑。酷我、酷狗、QQ 音乐、网易云音乐和咪咕均支持分类搜索。使用 MusicFree 时，需由插件提供相应分类。
 
-- **正比模式**：系统音量越大，音乐音量越大。音量按最近一段时间的**平均音量**计算，期间**持续不足 5 秒的突发音量会被剔除**，并限制单次最大变化幅度以获得柔和的过渡
-  - 可配置：最低音量、最高音量、平滑度（单次最大变化幅度）、速度（统计窗口时长）、降低程度（实际播放比计算值低多少）
-- **反比模式**：系统音量越大，音乐音量越小（此时上方正比模式的配置项全部失效并隐藏）
-  - 可配置：基础音量、变化幅度、仅人声生效（只统计人声频段）、仅在达到阈值时生效、音量来源（仅扬声器 / 仅麦克风 / 两者取较大者）
-- 设置页内置**实时采样条**，可直观看到当前读取到的系统与麦克风音量
+- QQ 音乐按专辑或歌手 ID 读取专辑曲目与歌手热门歌曲。部分音源按搜索结果匹配，曲目可能不完整。头像和封面以平台提供的数据为准。
+- 在列表设置中开启「双击列表里的歌曲时自动切换到当前列表播放」后，双击详情中的曲目会把当前结果放入临时列表，从选中歌曲开始播放。关闭后只播放选中歌曲。
+
+### 播放栏与歌词定位
+
+主界面底部播放栏（三种布局）与播放详情页的操作一致：
+
+| 按钮 | 左键 | 右键 | 中键（按下滚轮） |
+| --- | --- | --- | --- |
+| 上一首 | 上一首 | 快退 5 秒 | 上一句歌词 |
+| 播放 / 暂停 | 播放 / 暂停 | 切换软件静音 | 切换 Windows 系统静音 |
+| 下一首 | 下一首 | 快进 5 秒 | 下一句歌词 |
+
+中键按句跳转需要带时间戳的歌词，不受点击歌词开关影响。没有相邻歌词时不跳转。暂停状态下用播放栏定位不会自动播放。软件静音只影响本播放器，系统静音会影响其他应用。再次点击相同按键可取消静音。
+
+在「设置 → 播放详情页设置」中开启「通过点击歌词文本调整播放进度」（默认关闭），即可短按原文、翻译、罗马音或同一句内的间隙跳转。长按、拖动和滚动不会触发点击跳转。v0.2.2 已移除实时音量监测及自动调节功能。
 
 ### 📜 播放记录
 
@@ -143,11 +154,15 @@ Scheme URL、数据同步服务、开放 API、桌面歌词等原版功能均已
 
 ## 源码使用方法
 
+使用 Node.js 22 或更高版本和 npm 8.5.2 或更高版本。在项目根目录执行：
+
 ```bash
-npm install
-npm run dev      # 开发
-npm run pack:win # 打包 Windows 版
+npm ci              # 按锁文件安装依赖
+npm run dev         # 开发调试
+npm run pack        # 在 Windows 上构建 x64 安装包
 ```
+
+安装包和 `latest.yml` 输出到 `build/`。反馈问题时请附版本号、音源、搜索类型及复现步骤，不要上传账号 Cookie、登录凭据或个人配置文件。
 
 更多说明请参阅上游文档：<https://lyswhut.github.io/lx-music-doc/desktop/use-source-code>
 

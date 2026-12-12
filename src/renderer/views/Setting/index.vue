@@ -62,7 +62,6 @@ import SettingDownload from './components/SettingDownload.vue'
 import SettingBlive from './components/SettingBlive.vue'
 import SettingAccount from './components/SettingAccount.vue'
 import SettingPlayHistory from './components/SettingPlayHistory.vue'
-import SettingVolume from './components/SettingVolume.vue'
 import SettingSync from './components/SettingSync/index.vue'
 import SettingOpenAPI from './components/SettingOpenAPI.vue'
 import SettingHotKey from './components/SettingHotKey.vue'
@@ -86,7 +85,6 @@ export default {
     SettingBlive,
     SettingAccount,
     SettingPlayHistory,
-    SettingVolume,
     SettingSync,
     SettingOpenAPI,
     SettingHotKey,
@@ -114,8 +112,6 @@ export default {
         { id: 'SettingDownload', title: t('setting__download') },
         { id: 'SettingBlive', title: t('setting__blive') },
         { id: 'SettingAccount', title: t('setting__account') },
-        // 🌟 实时音量（账号登录下方、快捷键上方）
-        { id: 'SettingVolume', title: t('setting__volume') },
         { id: 'SettingHotKey', title: t('setting__hot_key') },
         { id: 'SettingSync', title: t('setting__sync') },
         { id: 'SettingOpenAPI', title: t('setting__open_api') },

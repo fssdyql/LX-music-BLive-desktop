@@ -1,3 +1,4 @@
+import { useRouter } from '@common/utils/vueRouter'
 import { computed, ref, shallowReactive, reactive, nextTick } from '@common/utils/vueTools'
 import musicSdk from '@renderer/utils/musicSdk'
 import { useI18n } from '@renderer/plugins/i18n'
@@ -26,6 +27,16 @@ export default ({
     addTo: true,
   })
   const t = useI18n()
+  const router = useRouter()
+  let currentSong
+  const catalog = type => {
+    const song = currentSong
+    const text = type === 'artist' ? song.singer?.split('、')[0] : song.meta?.albumName ?? song.albumName
+    if (!text) return
+    const platform = song.meta?.mfSong?._platform ?? song.meta?.mfSong?.platform
+    const source = platform ? 'mf__' + platform : song.source === 'local' ? 'all' : song.source
+    return router.push({ path: '/search', query: { source, type, text, page: 1, lookup: song.id, albumId: type === 'album' ? song.meta?.albumId : undefined } })
+  }
   const menuLocation = shallowReactive({ x: 0, y: 0 })
   const isShowItemMenu = ref(false)
 
@@ -66,6 +77,8 @@ export default ({
         action: 'sourceDetail',
         disabled: !itemMenuControl.sourceDetail,
       },
+      { name: t('catalog__artist'), action: 'catalogArtist' },
+      { name: t('catalog__album'), action: 'catalogAlbum' },
       {
         name: t('list__search'),
         action: 'search',
@@ -80,6 +93,7 @@ export default ({
   })
 
   const showMenu = (event, taskInfo) => {
+    currentSong = taskInfo.metadata.musicInfo
     itemMenuControl.sourceDetail = !!musicSdk[taskInfo.metadata.musicInfo.source]?.getMusicDetailPageUrl
 
     if (taskInfo.isComplate) {
@@ -139,6 +153,8 @@ export default ({
       case 'addTo':
         handleShowMusicAddModal(index)
         break
+      case 'catalogArtist': return catalog('artist')
+      case 'catalogAlbum': return catalog('album')
       case 'search':
         handleSearch(index)
         break

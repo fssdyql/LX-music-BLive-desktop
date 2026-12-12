@@ -32,6 +32,8 @@ export default () => {
           if (listRef.value) listRef.value.scrollToTop()
         })
       }
+    }).catch((error: unknown) => {
+      console.warn('[search]', source, error)
     })
   }
 

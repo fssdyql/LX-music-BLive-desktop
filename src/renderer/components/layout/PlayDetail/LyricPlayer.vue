@@ -4,7 +4,7 @@
       <div
         v-show="!isShowLrcSelectContent"
         ref="dom_lyric"
-        :class="['lyric', $style.lyric, { [$style.draging]: isMsDown }, { [$style.lrcActiveZoom]: isZoomActiveLrc }]" :style="lrcStyles"
+        :class="['lyric', $style.lyric, { [$style.seekable]: seekable, [$style.draging]: isMsDown }, { [$style.lrcActiveZoom]: isZoomActiveLrc }]" :style="lrcStyles"
         @wheel="handleWheel" @mousedown="handleLyricMouseDown" @touchstart="handleLyricTouchStart"
         @contextmenu.stop="handleShowLyricMenu"
       >
@@ -172,6 +172,7 @@ export default {
       lrcFontSize,
       isShowLrcSelectContent,
       isShowLyricProgressSetting,
+      seekable: computed(() => appSetting['playDetail.clickLyricSeek']),
       isZoomActiveLrc,
       isStopScroll,
       lyricMenuVisible,
@@ -242,7 +243,7 @@ export default {
         transition-property: font-size, color;
       }
 
-      &.font-mode > .line > .font-lrc {
+      &.font-mode .line > .font-lrc {
         > span {
           transition: @transition-normal;
           transition-property: font-size;
@@ -358,4 +359,12 @@ export default {
   height: 70%;
 }
 
+.lyric :global(.lyric-phrase) {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.seekable:not(.draging) :global(.lyric-phrase) {
+  cursor: pointer;
+}
 </style>

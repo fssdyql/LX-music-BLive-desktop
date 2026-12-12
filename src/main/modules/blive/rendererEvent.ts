@@ -1,4 +1,6 @@
 // 直播间点歌模块渲染进程事件
+import { execFile } from 'child_process'
+import { join } from 'path'
 import { mainHandle, mainOn } from '@common/mainIpc'
 import { BLIVE_EVENT_NAME } from '@common/ipcNames'
 import * as bot from './bot'
@@ -6,10 +8,18 @@ import * as douyin from './douyin'
 import * as obs from './obsServer'
 import * as mfHost from './mfHost'
 import * as bilibili from './bilibili'
-import * as volumeMonitor from './volumeMonitor'
 import { getEnabledPlatforms, type BlivePlatform, type ChatBot } from './platform'
 
 export default () => {
+  mainOn(BLIVE_EVENT_NAME.toggle_system_mute, () => {
+    if (process.platform !== 'win32') return
+    // 只发送一次 Windows 静音媒体键，不采集系统音量。
+    const powershell = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    execFile(powershell, ['-NoProfile', '-NonInteractive', '-Command', '(New-Object -ComObject WScript.Shell).SendKeys([char]173)'], { windowsHide: true, timeout: 5000 }, error => {
+      if (error) console.warn('Failed to toggle Windows mute', error.message)
+    })
+  })
+
   // 弹幕机器人控制：按当前启用的平台分发（双平台模式下同时连接）
   mainHandle<{ action: string, data?: any, platform?: BlivePlatform }, any>(BLIVE_EVENT_NAME.bot_action, async({ params }) => {
     // 未指定平台时作用于全部已启用平台；指定时只作用于该平台
@@ -69,7 +79,7 @@ export default () => {
       case 'remove': return mfHost.removePlugin(params.data)
       case 'list': return mfHost.getLoadedPlugins()
       case 'search': return mfHost.searchAll(params.data)
-      case 'search_platform': return mfHost.searchPlatform(params.data.platform, params.data.keyword, params.data.page)
+      case 'search_platform': return mfHost.searchPlatform(params.data.platform, params.data.keyword, params.data.page, params.data.type)
       case 'toplists': return mfHost.getTopLists(params.data)
       case 'toplist_detail': return mfHost.getTopListDetail(params.data.platform, params.data.topListItem, params.data.page)
       // 🌟 任务1：歌单页 MF 歌单广场
@@ -100,15 +110,6 @@ export default () => {
       // 🌟 清除内嵌网页会话缓存的 Cookie
       case 'clear_cookies': return bilibili.clearWebCookies()
       case 'lock_room': bilibili.setRoomLock(params.data ?? null); break
-    }
-  })
-
-  // 实时音量：系统/麦克风音量采集
-  mainHandle<{ action: string, data?: any }, any>(BLIVE_EVENT_NAME.volume_action, async({ params }) => {
-    switch (params.action) {
-      case 'start': return volumeMonitor.startMonitor()
-      case 'stop': volumeMonitor.stopMonitor(); break
-      case 'status': return { running: volumeMonitor.isMonitorRunning(), sample: volumeMonitor.getLatestSample() }
     }
   })
 }

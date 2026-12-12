@@ -475,10 +475,10 @@ export const searchAll = async(keyword: string): Promise<any[]> => {
 }
 
 // 🌟 单插件分页搜索（MF 深度整合：搜索页按插件平台分标签）
-export const searchPlatform = async(platform: string, keyword: string, page: number): Promise<{ list: any[], isEnd: boolean }> => {
+export const searchPlatform = async(platform: string, keyword: string, page: number, type: 'music' | 'artist' | 'album' = 'music'): Promise<{ list: any[], isEnd: boolean }> => {
   const plugin = loadedPlugins.get(platform)?.instance
   if (!plugin?.search) throw new Error(`无 "${platform}" 平台插件或插件不支持搜索`)
-  const res = await plugin.search(keyword, page, 'music')
+  const res = await plugin.search(keyword, page, type)
   const list = res?.data ?? []
   for (const item of list) item._platform = platform
   return { list, isEnd: res?.isEnd !== false }

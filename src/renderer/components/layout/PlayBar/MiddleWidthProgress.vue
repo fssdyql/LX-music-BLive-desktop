@@ -21,12 +21,12 @@
     <!-- <play-progress /> -->
     <control-btns />
     <div :class="$style.playBtnContent">
-      <div :class="$style.playBtn" :aria-label="$t('player__prev')" @click="playPrev()">
+      <div :class="$style.playBtn" :aria-label="$t('player__prev')" @click="playPrev()" v-on="playButtonEvents.prev">
         <svg version="1.1" xmlns="http://www.w3.org/2000/svg" xlink="http://www.w3.org/1999/xlink" height="100%" viewBox="0 0 1024 1024" space="preserve">
           <use xlink:href="#icon-prevMusic" />
         </svg>
       </div>
-      <div :class="$style.playBtn" :aria-label="isPlay ? $t('player__pause') : $t('player__play')" @click="togglePlay">
+      <div :class="$style.playBtn" :aria-label="isPlay ? $t('player__pause') : $t('player__play')" @click="togglePlay" v-on="playButtonEvents.play">
         <svg v-if="isPlay" version="1.1" xmlns="http://www.w3.org/2000/svg" xlink="http://www.w3.org/1999/xlink" height="100%" viewBox="0 0 1024 1024" space="preserve">
           <use xlink:href="#icon-pause" />
         </svg>
@@ -34,7 +34,7 @@
           <use xlink:href="#icon-play" />
         </svg>
       </div>
-      <div :class="$style.playBtn" :aria-label="$t('player__next')" @click="playNext()">
+      <div :class="$style.playBtn" :aria-label="$t('player__next')" @click="playNext()" v-on="playButtonEvents.next">
         <svg version="1.1" xmlns="http://www.w3.org/2000/svg" xlink="http://www.w3.org/1999/xlink" height="100%" viewBox="0 0 1024 1024" space="preserve">
           <use xlink:href="#icon-nextMusic" />
         </svg>
@@ -65,6 +65,7 @@ import {
 } from '@renderer/store/player/action'
 import { appSetting } from '@renderer/store/setting'
 import { togglePlay, playNext, playPrev } from '@renderer/core/player'
+import { playButtonEvents } from '@renderer/core/player/playButtonEvents'
 import { LIST_IDS } from '@common/constants'
 import { formatMusicName } from '@renderer/utils'
 
@@ -135,6 +136,7 @@ export default {
       showPlayerDetail,
       isPlay,
       togglePlay,
+      playButtonEvents,
       playNext,
       playPrev,
       handleToMusicLocation,

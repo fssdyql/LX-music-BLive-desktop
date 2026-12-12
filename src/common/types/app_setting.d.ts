@@ -327,6 +327,7 @@ declare global {
        * 播放详情页-是否缩放当前播放的歌词行
        */
       'playDetail.isZoomActiveLrc': boolean
+      'playDetail.clickLyricSeek': boolean
 
       /**
        * 播放详情页-是否允许通过歌词调整播放进度
@@ -1030,70 +1031,6 @@ declare global {
        */
       'playHistory.records': string
 
-      /**
-       * 🌟 实时音量总开关（按系统音量动态调整播放音量）
-       */
-      'volume.enable': boolean
-
-      /**
-       * 🌟 音量跟随模式：正比（系统音量越大播放越大）/ 反比
-       */
-      'volume.mode': 'direct' | 'inverse'
-
-      /**
-       * 🌟 正比模式：最低音量（0-1）
-       */
-      'volume.direct.min': number
-
-      /**
-       * 🌟 正比模式：最高音量（0-1）
-       */
-      'volume.direct.max': number
-
-      /**
-       * 🌟 正比模式：平滑度（单次调整的最大变化幅度 0-1）
-       */
-      'volume.direct.smoothness': number
-
-      /**
-       * 🌟 正比模式：统计窗口（秒，用于计算平均音量）
-       */
-      'volume.direct.window': number
-
-      /**
-       * 🌟 正比模式：降低程度（实际播放音量比计算值低多少 0-1）
-       */
-      'volume.direct.reduction': number
-
-      /**
-       * 🌟 反比模式：基础音量（0-1）
-       */
-      'volume.inverse.base': number
-
-      /**
-       * 🌟 反比模式：变化幅度（0-1）
-       */
-      'volume.inverse.range': number
-
-      /**
-       * 🌟 反比模式：仅人声生效（只统计人声频段）
-       */
-      'volume.inverse.voiceOnly': boolean
-
-      /**
-       * 🌟 反比模式：仅在音量达到阈值时生效
-       */
-      'volume.inverse.thresholdEnable': boolean
-
-      /**
-       * 🌟 反比模式：触发阈值（0-1）
-       */
-      'volume.inverse.threshold': number
-
-      /**
-       * 🌟 反比模式的音量来源：扬声器 / 麦克风 / 两者取大
-       */
-      'volume.inverse.source': 'speaker' | 'microphone' | 'both'
 
       /**
        * 🌟 禁用失败换源（播放链接获取失败后不自动切换平台）

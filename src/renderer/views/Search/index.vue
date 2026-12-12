@@ -27,6 +27,7 @@
     </div>
     <div :class="$style.main">
       <song-list-list v-if="searchType == 'songlist'" v-show="searchText" :page="page" :source-id="source" />
+      <catalog-list v-else-if="searchType === 'artist' || searchType === 'album'" :type="searchType" :source="source" :text="searchText" :page="page" />
       <music-list v-else v-show="searchText" :page="page" :source-id="source" />
       <blank-view :visible="!searchText" :source="source" />
     </div>
@@ -39,6 +40,7 @@ import { searchText } from '@renderer/store/search/state'
 import { getSearchSetting, setSearchSetting } from '@renderer/utils/data'
 import { sources as _sources } from '@renderer/store/search/music'
 
+import CatalogList from './CatalogList.vue'
 import MusicList from './MusicList/index.vue'
 import SongListList from './SongListList/index.vue'
 import BlankView from './components/BlankView.vue'
@@ -82,6 +84,7 @@ const verifyQueryParams = async(to, from, next) => {
 
 export default {
   components: {
+    CatalogList,
     MusicList,
     SongListList,
     BlankView,
@@ -112,6 +115,8 @@ export default {
         path: route.path,
         query: {
           ...route.query,
+          lookup: undefined,
+          albumId: undefined,
           source: id,
           page: 1,
         },
@@ -134,7 +139,7 @@ export default {
     })
     const TAB_MAX_WIDTH = 110 // 与 .sourceTab li 的 max-width 一致
     const useSourceSelection = computed(() => {
-      return isMfMode.value && sourceAreaWidth.value > 0 && sources.value.length * TAB_MAX_WIDTH > sourceAreaWidth.value
+      return sourceAreaWidth.value > 0 && sources.value.length * (isMfMode.value ? TAB_MAX_WIDTH : 48) > sourceAreaWidth.value
     })
 
     // 当前源不在可用范围内（如切换 LX/MF/双框架 模式后）时自动跳到第一个源
@@ -147,15 +152,12 @@ export default {
       if (ids.length && !ids.includes(source.value)) handleSourceChange(ids[0])
     }, { immediate: true })
 
-    // MF 插件不支持歌单搜索：MF 框架下、以及双框架下选中 MF 插件时仅保留歌曲搜索
+    // MF 源不显示歌单搜索
     const isMfSourceActive = computed(() => isMfMode.value || (source.value ?? '').startsWith('mf__'))
     const searchTypes = computed(() => {
-      return isMfSourceActive.value
-        ? [{ label: window.i18n.t('search__type_music'), id: 'music' }]
-        : [
-            { label: window.i18n.t('search__type_music'), id: 'music' },
-            { label: window.i18n.t('search__type_songlist'), id: 'songlist' },
-          ]
+      const types = isMfSourceActive.value ? ['music'] : ['music', 'songlist']
+      types.push('album', 'artist')
+      return types.map(id => ({ id, label: window.i18n.t('search__type_' + id) }))
     })
     watch(isMfSourceActive, (mf) => {
       if (mf && searchType.value == 'songlist') handleTypeChange('music')
@@ -165,6 +167,8 @@ export default {
         path: route.path,
         query: {
           ...route.query,
+          lookup: undefined,
+          albumId: undefined,
           type,
           page: 1,
         },

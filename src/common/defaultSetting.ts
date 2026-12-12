@@ -82,6 +82,7 @@ const defaultSetting: LX.AppSetting = {
   'player.soundEffect.pitchShifter.playbackRate': 1,
 
   'playDetail.isZoomActiveLrc': false,
+  'playDetail.clickLyricSeek': false,
   'playDetail.isShowLyricProgressSetting': false,
   'playDetail.style.fontSize': 140,
   'playDetail.style.align': 'center',
@@ -261,22 +262,6 @@ const defaultSetting: LX.AppSetting = {
   'playHistory.enable': false,
   'playHistory.records': '[]',
 
-  // 🌟 新增：实时音量（按系统/麦克风音量动态调整播放音量）
-  'volume.enable': false,
-  'volume.mode': 'direct',
-  // 正比模式
-  'volume.direct.min': 0.15,
-  'volume.direct.max': 0.85,
-  'volume.direct.smoothness': 0.08,
-  'volume.direct.window': 5,
-  'volume.direct.reduction': 0.2,
-  // 反比模式
-  'volume.inverse.base': 0.7,
-  'volume.inverse.range': 0.5,
-  'volume.inverse.voiceOnly': false,
-  'volume.inverse.thresholdEnable': false,
-  'volume.inverse.threshold': 0.3,
-  'volume.inverse.source': 'speaker',
 }
 
 

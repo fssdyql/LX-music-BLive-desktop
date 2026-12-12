@@ -204,15 +204,6 @@ export const sendBliveBilibiliApi = async<T = unknown>(action: { action: string,
 export const sendBliveObsBroadcast = (type: string, data: any) => {
   rendererSend(BLIVE_EVENT_NAME.obs_broadcast, { type, data })
 }
-export const sendBliveVolumeAction = async<T = unknown>(action: { action: string, data?: any }): Promise<T> => {
-  return rendererInvoke<{ action: string, data?: any }, T>(BLIVE_EVENT_NAME.volume_action, action)
-}
-export const onBliveVolumeSample = (listener: LX.IpcRendererEventListenerParams<{ speaker: number, microphone: number, time: number }>): RemoveListener => {
-  rendererOn(BLIVE_EVENT_NAME.volume_sample, listener)
-  return () => {
-    rendererOff(BLIVE_EVENT_NAME.volume_sample, listener)
-  }
-}
 export const onBliveBotStatus = (listener: LX.IpcRendererEventListenerParams<{ status: string, uname: string, platform?: 'bilibili' | 'douyin' }>): RemoveListener => {
   rendererOn(BLIVE_EVENT_NAME.bot_status, listener)
   return () => {
@@ -897,4 +888,8 @@ export const downloadTasksRemove = async(ids: string[]) => {
 }
 export const downloadListClear = async() => {
   return rendererInvoke(WIN_MAIN_RENDERER_EVENT_NAME.download_list_clear)
+}
+
+export const toggleSystemMute = () => {
+  rendererSend(BLIVE_EVENT_NAME.toggle_system_mute)
 }
