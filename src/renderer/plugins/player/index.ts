@@ -1,3 +1,5 @@
+import { createTransitions } from './transitions'
+
 interface HTMLAudioElementChrome extends HTMLAudioElement {
   setSinkId: (id: string) => Promise<void>
 }
@@ -5,6 +7,12 @@ let audio: HTMLAudioElementChrome | null = null
 let audioContext: AudioContext
 let mediaSource: MediaElementAudioSourceNode
 let analyser: AnalyserNode
+let transitions: ReturnType<typeof createTransitions>
+let eqInput: GainNode
+let eqOutput: AnalyserNode
+let advancedNode: AudioWorkletNode | undefined
+let workletReady: Promise<void> | undefined
+let eqRevision = 0
 // https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext
 // https://benzleung.gitbooks.io/web-audio-api-mini-guide/content/chapter5-1.html
 export const freqs = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const
@@ -65,6 +73,10 @@ export const createAudio = () => {
   audio.autoplay = true
   audio.preload = 'auto'
   audio.crossOrigin = 'anonymous'
+  transitions = createTransitions(audio, () => {
+    initAdvancedAudioFeatures()
+    return mediaSource
+  }, () => gainNode)
 
   // https://developer.chrome.com/blog/autoplay
   audio.addEventListener('playing', () => {
@@ -129,13 +141,17 @@ const initAdvancedAudioFeatures = () => {
   initConvolver()
   initPanner()
   initGain()
-  // source -> analyser -> biquadFilter -> pitchShifter -> [(convolver & convolverSource)->convolverDynamicsCompressor] -> panner -> gain
+  // Both EQ paths feed the same pitch, convolution and output stages.
   mediaSource = audioContext.createMediaElementSource(audio)
   mediaSource.connect(analyser)
-  analyser.connect(biquads.get(`hz${freqs[0]}`)!)
-  const lastBiquadFilter = (biquads.get(`hz${freqs.at(-1)!}`)!)
-  lastBiquadFilter.connect(convolverSourceGainNode)
-  lastBiquadFilter.connect(convolver)
+  eqInput = audioContext.createGain()
+  eqOutput = audioContext.createAnalyser()
+  eqOutput.fftSize = 4096
+  analyser.connect(eqInput)
+  eqInput.connect(biquads.get('hz31')!)
+  biquads.get('hz16000')!.connect(eqOutput)
+  eqOutput.connect(convolverSourceGainNode)
+  eqOutput.connect(convolver)
   convolverDynamicsCompressor.connect(panner)
   panner.connect(gainNode)
   gainNode.connect(audioContext.destination)
@@ -151,7 +167,7 @@ const initAdvancedAudioFeatures = () => {
 }
 
 const handleMediaListChange = () => {
-  mediaSource.disconnect()
+  mediaSource.disconnect(analyser)
   mediaSource.connect(analyser)
 }
 
@@ -211,6 +227,64 @@ export const setMaxOutputChannelCount = (enable: boolean) => {
 export const getAnalyser = (): AnalyserNode | null => {
   initAdvancedAudioFeatures()
   return analyser
+}
+
+export const getEqSpectrum = () => eqOutput
+
+interface EqRequest {
+  banks: unknown[]
+  slot: number
+  factor: number
+  ms: boolean
+  match: boolean
+  protect: string
+}
+
+let currentRequest: EqRequest | null = null
+export const routeEQ = async(config: EqRequest | null, onError: (message: string) => void) => {
+  currentRequest = config
+  const revision = ++eqRevision
+  if (!audioContext && !config) return
+  initAdvancedAudioFeatures()
+  if (config?.banks.length) {
+    try {
+      workletReady ??= audioContext.audioWorklet.addModule(new URL(
+        /* webpackChunkName: 'advanced_eq.audioWorklet' */
+        './advancedEq/processor.js', import.meta.url,
+      ))
+      await workletReady
+      if (revision != eqRevision) return
+      if (!advancedNode) {
+        const node = new AudioWorkletNode(audioContext, 'blive-advanced-eq', { outputChannelCount: [2] })
+        node.onprocessorerror = () => {
+          if (node != advancedNode) return
+          void routeEQ(null, onError)
+          onError('高级均衡器运行失败，已恢复普通均衡器')
+        }
+        node.connect(eqOutput)
+        advancedNode = node
+        eqInput.disconnect()
+        eqInput.connect(node)
+      }
+      advancedNode.port.postMessage(config)
+      return
+    } catch (err) {
+      workletReady = undefined
+      if (revision != eqRevision) return
+      onError(`高级均衡器加载失败：${String(err)}`)
+      config = null
+    }
+  }
+  advancedNode?.port.postMessage(null)
+  advancedNode?.disconnect()
+  advancedNode = undefined
+  eqInput.disconnect()
+  eqInput.connect(config ? eqOutput : biquads.get('hz31')!)
+}
+
+export const selectEqSlot = (slot: number) => {
+  if (currentRequest) currentRequest.slot = slot
+  advancedNode?.port.postMessage({ slot })
 }
 
 export const getBiquadFilter = () => {
@@ -299,7 +373,7 @@ let isConnected = true
 const connectNode = () => {
   if (isConnected) return
   console.log('connect Node')
-  analyser?.connect(biquads.get(`hz${freqs[0]}`)!)
+  analyser?.connect(eqInput)
   isConnected = true
   if (pitchShifterNodeTempValue == 1 && pitchShifterNodeLoadStatus == 'connected') {
     disconnectPitchShifterNode()
@@ -322,9 +396,8 @@ const connectPitchShifterNode = () => {
   audio!.addEventListener('emptied', disconnectNode)
   if (audio!.paused) disconnectNode()
 
-  const lastBiquadFilter = (biquads.get(`hz${freqs.at(-1)!}`)!)
-  lastBiquadFilter.disconnect()
-  lastBiquadFilter.connect(pitchShifterNode)
+  eqOutput.disconnect()
+  eqOutput.connect(pitchShifterNode)
 
   pitchShifterNode.connect(convolver)
   pitchShifterNode.connect(convolverSourceGainNode)
@@ -336,10 +409,10 @@ const connectPitchShifterNode = () => {
 }
 const disconnectPitchShifterNode = () => {
   console.log('disconnect Pitch Shifter Node')
-  const lastBiquadFilter = (biquads.get(`hz${freqs.at(-1)!}`)!)
-  lastBiquadFilter.disconnect()
-  lastBiquadFilter.connect(convolver)
-  lastBiquadFilter.connect(convolverSourceGainNode)
+  eqOutput.disconnect()
+  pitchShifterNode.disconnect()
+  eqOutput.connect(convolver)
+  eqOutput.connect(convolverSourceGainNode)
   pitchShifterNodeLoadStatus = 'unconnect'
 
   audio!.removeEventListener('playing', connectNode)
@@ -392,26 +465,28 @@ export const setPitchShifter = (val: number) => {
 
 export const hasInitedAdvancedAudioFeatures = (): boolean => audioContext != null
 
-export const setResource = (src: string) => {
-  if (audio) audio.src = src
-}
+export const configureTransitions = (fadeMs: number, skipTail: boolean) => { transitions.configure(fadeMs, skipTail) }
+export const beginTrackChange = () => { transitions.change() }
+export const pausing = () => transitions.pausing()
+export const setResource = (src: string) => { transitions.load(src) }
 
 export const setPlay = () => {
-  void audio?.play()
+  transitions.play()
 }
 
 export const setPause = () => {
-  audio?.pause()
+  transitions.pause()
 }
 
 export const setStop = () => {
   if (audio) {
+    transitions.stop()
     audio.src = ''
     audio.removeAttribute('src')
   }
 }
 
-export const isEmpty = (): boolean => !audio?.src
+export const isEmpty = (): boolean => !audio?.src || transitions.changing()
 
 export const setLoopPlay = (isLoop: boolean) => {
   if (audio) audio.loop = isLoop
@@ -441,12 +516,11 @@ export const setMute = (isMute: boolean) => {
 }
 
 export const getCurrentTime = () => {
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-  return audio?.currentTime || 0
+  return audio ? transitions.position() : 0
 }
 
-export const setCurrentTime = (time: number) => {
-  if (audio) audio.currentTime = time
+export const setCurrentTime = (time: number, interactive = false) => {
+  if (audio) transitions.seek(time, interactive)
 }
 
 export const setMediaDeviceId = async(mediaDeviceId: string): Promise<void> => {
@@ -455,7 +529,7 @@ export const setMediaDeviceId = async(mediaDeviceId: string): Promise<void> => {
 }
 
 export const setVolume = (volume: number) => {
-  if (audio) audio.volume = volume
+  transitions.volume(volume)
 }
 
 export const getDuration = () => {
@@ -490,10 +564,7 @@ export const onPause = (callback: Noop) => {
 export const onEnded = (callback: Noop) => {
   if (!audio) throw new Error('audio not defined')
 
-  audio.addEventListener('ended', callback)
-  return () => {
-    audio?.removeEventListener('ended', callback)
-  }
+  return transitions.onEnded(callback)
 }
 
 export const onError = (callback: Noop) => {

@@ -2,16 +2,19 @@
   <div :class="$style.contnet">
     <div class="player__sound_effect_title" :class="$style.header">
       <h3>{{ $t('player__sound_effect_biquad_filter') }}</h3>
-      <base-btn min @click="handleReset">{{ $t('player__sound_effect_biquad_filter_reset_btn') }}</base-btn>
+      <base-checkbox id="advanced-equalizer" :model-value="enabled" :label="$t('eq_advanced')" @update:model-value="toggleAdvanced" />
+      <base-btn v-if="!enabled" min @click="handleReset">{{ $t('player__sound_effect_biquad_filter_reset_btn') }}</base-btn>
     </div>
-    <div :class="$style.eqList">
+    <AdvancedEq v-if="enabled" />
+    <div v-else :class="$style.eqList">
       <div v-for="(v, i) in freqs" :key="v" :class="$style.eqItem">
         <span :class="$style.label">{{ labels[i] }}</span>
         <base-slider-bar :class="$style.slider" :value="appSetting[`player.soundEffect.biquadFilter.hz${v}`]" :min="-15" :max="15" @change="handleUpdate(v, $event)" />
         <span :class="$style.value">{{ appSetting[`player.soundEffect.biquadFilter.hz${v}`] }}db</span>
       </div>
     </div>
-    <div :class="$style.saveList">
+    <h4 v-if="!enabled">{{ $t('eq_normal_presets') }}</h4>
+    <div v-if="!enabled" :class="$style.saveList">
       <!-- <base-btn min @click="handleSetPreset(item)">{{ $t(`player__sound_effect_biquad_filter_preset_slow`) }}</base-btn> -->
       <base-btn v-for="item in freqsPreset" :key="item.name" min @click="handleSetPreset(item)">{{ $t(`player__sound_effect_biquad_filter_preset_${item.name}`) }}</base-btn>
       <base-btn v-for="item in userPresetList" :key="item.id" min @click="handleSetPreset(item)" @contextmenu="handleRemovePreset(item.id)">{{ item.name }}</base-btn>
@@ -28,7 +31,25 @@ import { onMounted, ref } from '@common/utils/vueTools'
 import { freqs, freqsPreset, setMediaDeviceId } from '@renderer/plugins/player'
 import { appSetting, saveMediaDeviceId, updateSetting } from '@renderer/store/setting'
 import AddEQPresetBtn from './AddEQPresetBtn.vue'
+import AdvancedEq from './AdvancedEq.vue'
+import { enabled } from '@renderer/store/advancedEq'
+import { dialog } from '@renderer/plugins/Dialog'
+import { useI18n } from '@renderer/plugins/i18n'
 import { getUserEQPresetList, removeUserEQPreset } from '@renderer/store/soundEffect'
+
+const t = useI18n()
+const toggleAdvanced = async value => {
+  if (value && appSetting['player.mediaDeviceId'] != 'default') {
+    if (!await dialog.confirm({
+      message: t('setting__play_advanced_audio_features_tip'),
+      cancelButtonText: t('cancel_button_text'),
+      confirmButtonText: t('confirm_button_text'),
+    })) return
+    await setMediaDeviceId('default')
+    saveMediaDeviceId('default')
+  }
+  updateSetting({ 'player.soundEffect.advancedEQ': value })
+}
 
 const labels = freqs.map(num => num < 1000 ? num : `${num / 1000}k`)
 

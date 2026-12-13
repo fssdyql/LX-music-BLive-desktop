@@ -136,6 +136,8 @@ watch(visible, (visible) => {
 
 .row {
   width: 50%;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   gap: 15px;
   flex-flow: column nowrap;

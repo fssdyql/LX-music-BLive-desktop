@@ -60,6 +60,11 @@ const defaultSetting: LX.AppSetting = {
   'player.waitPlayEndStop': true,
   'player.waitPlayEndStopTime': '',
   'player.autoSkipOnError': true,
+  'player.skipSilentTail': false,
+  'player.fade': false,
+  'player.fadeDuration': 300,
+  'player.soundEffect.advancedEQ': false,
+  'player.soundEffect.advancedProfiles': '',
   // 🌟 新增：禁用失败换源（播放链接获取失败后不再自动切换平台重试）
   'player.disableToggleSourceOnError': false,
   'player.isAutoCleanPlayedList': false,

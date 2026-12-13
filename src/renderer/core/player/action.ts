@@ -1,4 +1,4 @@
-import { isEmpty, setPause, setPlay, setResource, setStop } from '@renderer/plugins/player'
+import { beginTrackChange, isEmpty, pausing, setPause, setPlay, setResource, setStop } from '@renderer/plugins/player'
 import { isPlay, playedList, playInfo, playMusicInfo, tempPlayList, musicInfo as _musicInfo } from '@renderer/store/player/state'
 import {
   getList,
@@ -148,6 +148,7 @@ export const setMusicUrl = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
     if (!url) return
     // 先登记好防盗链请求头再挂载资源，避免首个媒体请求未带头被 403
     await updateAudioHeaders(musicInfo)
+    if (window.lx.isPlayedStop || diffCurrentMusicInfo(musicInfo)) return
     setResource(url)
   }).catch((err: any) => {
     console.log(err)
@@ -214,7 +215,7 @@ const handlePlay = () => {
 
   if (!musicInfo) return
 
-  setStop()
+  beginTrackChange()
   window.app_event.pause()
 
   clearDelayNextTimeout()
@@ -668,7 +669,7 @@ export const stop = () => {
  */
 export const togglePlay = () => {
   window.lx.isPlayedStop &&= false
-  if (isPlay.value) {
+  if (isPlay.value && !pausing()) {
     pause()
   } else {
     play()

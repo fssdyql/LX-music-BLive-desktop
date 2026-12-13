@@ -348,7 +348,7 @@ export default {
     line-height: 1.3;
   }
   .lyricSelectlineExtended {
-    font-size: 14px;
+    font-size: 0.8em;
   }
   .lrcActive {
     color: var(--color-primary);

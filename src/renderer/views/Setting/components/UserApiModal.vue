@@ -32,7 +32,7 @@ material-modal(:show="modelValue" bg-close teleport="#view" @close="handleClose"
       base-btn(:class="$style.footerBtn" @click="isShowOnlineImportModal = true") {{ $t('user_api__btn_import_online') }}
       base-btn(:class="$style.footerBtn" @click="handleImport") {{ $t('user_api__btn_import') }}
       //- base-btn(:class="$style.footerBtn" @click="handleExport") {{ $t('user_api__btn_export') }}
-    UserApiOnlineImportModal(v-model:show="isShowOnlineImportModal" @import="importUserApi")
+    UserApiOnlineImportModal(v-model:show="isShowOnlineImportModal" @import="handleOnlineImport")
 </template>
 
 <script>
@@ -87,11 +87,12 @@ export default {
     const handleDragOver = () => {
       isDragging.value = true
     }
+    const resetDrag = () => {
+      dragDepth = 0
+      isDragging.value = false
+    }
     const handleDragLeave = () => {
-      if (--dragDepth <= 0) {
-        dragDepth = 0
-        isDragging.value = false
-      }
+      if (--dragDepth <= 0) resetDrag()
     }
 
     return {
@@ -107,27 +108,33 @@ export default {
       handleDragEnter,
       handleDragOver,
       handleDragLeave,
+      resetDrag,
     }
   },
   methods: {
+    async handleOnlineImport(script) {
+      try {
+        await this.importUserApi(script)
+      } catch (err) {
+        void dialog(this.$t('user_api_import__failed', { message: err.message }))
+      }
+    },
     async importUserApi(script) {
       return importUserApi(script).then(({ apiList }) => {
         userApi.list = apiList
-      }).catch((err) => {
-        void dialog(this.$t('user_api_import__failed', { message: err.message }))
       })
     },
     // 🌟 逐个导入多个文件，单个失败不影响其余文件
     async importFiles(filePaths) {
       let ok = 0
       const failures = []
-      for (const filePath of filePaths) {
+      for (const file of filePaths) {
         try {
-          const data = await readFile(filePath)
-          await this.importUserApi(data.toString())
+          const script = typeof file == 'string' ? (await readFile(file)).toString() : await file.text()
+          await this.importUserApi(script)
           ok++
         } catch (err) {
-          failures.push(`${filePath}: ${err.message}`)
+          failures.push(`${typeof file == 'string' ? file : file.name}: ${err.message}`)
         }
       }
       if (ok > 1) void dialog(this.$t('user_api_import_multi__success', { count: ok }))
@@ -149,18 +156,10 @@ export default {
     },
     // 🌟 拖拽导入：没有文件路径时（如从压缩包直接拖）退回读取 File 对象
     async handleDrop(event) {
-      dragDepth = 0
-      this.isDragging = false
+      this.resetDrag()
       const { paths, inline } = collectDroppedFiles(event, /\.(js|cjs|mjs|json)$/i)
-      // 有路径的走多文件导入（内部已按数量提示成功数），无路径的退回文本导入
-      if (paths.length) await this.importFiles(paths)
-      for (const file of inline) {
-        try {
-          await this.importUserApi(await file.text())
-        } catch (err) {
-          void dialog(this.$t('user_api_import__failed', { message: `${file.name}: ${err.message}` }))
-        }
-      }
+      if (!paths.length && !inline.length) return dialog(this.$t('user_api_import__failed', { message: '.js / .cjs / .mjs / .json' }))
+      await this.importFiles([...paths, ...inline])
     },
     handleExport() {
 
@@ -175,6 +174,7 @@ export default {
       userApi.list = await removeUserApi([api.id])
     },
     handleClose() {
+      this.resetDrag()
       this.$emit('update:modelValue', false)
     },
     handleOpenUrl(url) {

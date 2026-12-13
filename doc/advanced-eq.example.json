@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "人声与空间",
+  "inputGain": -2,
+  "outputGain": 0,
+  "bands": [
+    { "type": "highpass", "frequency": 30, "q": 0.707, "gain": 0 },
+    { "type": "lowshelf", "frequency": 110, "q": 0.707, "gain": 1.5 },
+    { "type": "peaking", "frequency": 2800, "q": 1.2, "gain": 2, "channel": "mid" },
+    { "type": "highshelf", "frequency": 8500, "q": 0.707, "gain": 1, "channel": "side" },
+    { "type": "lowpass", "frequency": 19000, "q": 0.707, "gain": 0 }
+  ],
+  "target": [[20, -8], [110, -1], [1000, -2], [2800, 0], [8500, -1], [20000, -6]]
+}

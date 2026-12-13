@@ -19,6 +19,21 @@ dd
   .gap-top
     base-checkbox(id="setting_player_auto_skip_on_error" :model-value="appSetting['player.autoSkipOnError']" :label="$t('setting__play_auto_skip_on_error')" @update:model-value="updateSetting({'player.autoSkipOnError': $event})")
   .gap-top
+    base-checkbox(id="setting_player_skip_tail" :model-value="appSetting['player.skipSilentTail']" :label="$t('setting__play_skip_tail')" @update:model-value="handleTail")
+    svg-icon(class="help-icon" name="help-circle-outline" :aria-label="$t('setting__play_skip_tail_tip')")
+  .gap-top(:class="$style.fadeRow")
+    base-checkbox(id="setting_player_fade" :model-value="appSetting['player.fade']" :label="$t('setting__play_fade')" @update:model-value="updateSetting({'player.fade': $event})")
+    div(v-if="appSetting['player.fade']" :class="$style.duration")
+      base-slider-bar(
+        :class="$style.slider" :min="50" :max="1000" :step="1" :value="fadeDuration"
+        role="slider" tabindex="0" :aria-label="$t('setting__play_fade')" aria-valuemin="50" aria-valuemax="1000"
+        :aria-valuenow="fadeDuration" :aria-valuetext="fadeDuration + ' ms'"
+        @change="setDuration" @keydown.left.stop.prevent="setDuration(fadeDuration - 10)" @keydown.right.stop.prevent="setDuration(fadeDuration + 10)"
+        @keydown.home.stop.prevent="setDuration(50)" @keydown.end.stop.prevent="setDuration(1000)")
+      span(:class="$style.value") {{ fadeDuration }} ms
+      base-btn(min outline :class="$style.reset" :aria-label="$t('player__sound_effect_biquad_filter_reset_btn')" :title="$t('player__sound_effect_biquad_filter_reset_btn')" @click="setDuration(300)")
+        svg-icon(name="refresh")
+  .gap-top
     //- 🌟 禁用失败换源：取链失败后不再自动切换平台
     base-checkbox(id="setting_player_disable_toggle_source" :model-value="appSetting['player.disableToggleSourceOnError']" :label="$t('setting__play_disable_toggle_source')" @update:model-value="updateSetting({'player.disableToggleSourceOnError': $event})")
     svg-icon(class="help-icon" name="help-circle-outline" :aria-label="$t('setting__play_disable_toggle_source_tip')")
@@ -134,6 +149,36 @@ export default {
       updateSetting({ 'player.powerSaveBlocker': enabled })
     }
 
+    const fadeDuration = ref(appSetting['player.fadeDuration'])
+    let durationTimer
+    const saveDuration = () => {
+      clearTimeout(durationTimer)
+      durationTimer = null
+      if (appSetting['player.fadeDuration'] != fadeDuration.value) updateSetting({ 'player.fadeDuration': fadeDuration.value })
+    }
+    const setDuration = value => {
+      fadeDuration.value = Math.min(1000, Math.max(50, Math.round(value)))
+      clearTimeout(durationTimer)
+      durationTimer = setTimeout(saveDuration, 120)
+    }
+    watch(() => appSetting['player.fadeDuration'], value => {
+      if (!durationTimer) fadeDuration.value = value
+    })
+    onBeforeUnmount(() => {
+      if (durationTimer) saveDuration()
+    })
+    const handleTail = async(enabled) => {
+      if (enabled && appSetting['player.mediaDeviceId'] != 'default') {
+        if (!await dialog.confirm({
+          message: t('setting__play_advanced_audio_features_tip'),
+          cancelButtonText: t('cancel_button_text'),
+          confirmButtonText: t('confirm_button_text'),
+        })) return
+        await setMediaDeviceId('default')
+        saveMediaDeviceId('default')
+      }
+      updateSetting({ 'player.skipSilentTail': enabled })
+    }
     const isMaxOutputChannelCount = ref(appSetting['player.isMaxOutputChannelCount'])
     const handleUpdateMaxOutputChannelCount = async(enabled) => {
       isMaxOutputChannelCount.value = enabled
@@ -161,6 +206,9 @@ export default {
       mediaDeviceId,
       handleMediaDeviceIdChnage,
       handleUpdatePowerSaveBlocker,
+      handleTail,
+      fadeDuration,
+      setDuration,
       isMaxOutputChannelCount,
       handleUpdateMaxOutputChannelCount,
       playQualityList,
@@ -169,3 +217,38 @@ export default {
   },
 }
 </script>
+
+<style lang="less" module>
+.fadeRow, .duration {
+  display: flex;
+  align-items: center;
+}
+.fadeRow {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.duration {
+  gap: 8px;
+  width: 270px;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--color-button-font);
+  .slider {
+    flex: 1;
+    width: auto;
+    min-width: 72px;
+    &:focus-visible { opacity: 1; outline: 1px solid currentColor; outline-offset: 3px; }
+  }
+  .value {
+    width: 52px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .reset {
+    padding: 4px;
+    line-height: 0;
+    svg { width: 13px; height: 13px; }
+  }
+}
+</style>

@@ -14,6 +14,7 @@ import {
 } from '@renderer/plugins/player'
 
 import { appSetting } from '@renderer/store/setting'
+import { initAdvancedEQ } from '@renderer/store/advancedEq'
 
 const cache = new Map<string, AudioBuffer>()
 const loadBuffer = async(name: string) => new Promise<AudioBuffer>((resolve, reject) => {
@@ -52,6 +53,7 @@ const loadBuffer = async(name: string) => new Promise<AudioBuffer>((resolve, rej
 })
 
 export default () => {
+  initAdvancedEQ()
   // console.log(appSetting['player.soundEffect.panner.enable'])
   if (appSetting['player.soundEffect.panner.enable']) startPanner()
   setPannerSoundR(appSetting['player.soundEffect.panner.soundR'] / 10)

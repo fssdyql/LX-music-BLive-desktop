@@ -16,7 +16,7 @@
 
 本项目是 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop) 的第三方增强版本，沿用原版的核心播放和歌单功能，并整合了 [ikun-music-desktop](https://github.com/Huibq/ikun-music-desktop) 的更高音质支持。
 
-当前版本：**BLive v0.2.2**，已同步上游 lx-music-desktop **v2.12.7** 的相关更新。[本次更新说明](./publish/RELEASE-v0.2.2.md) · [完整更新记录](./CHANGELOG.md)
+当前版本：**BLive v0.2.3**，已同步上游 lx-music-desktop **v2.12.7** 的相关更新。[本次更新说明](./publish/RELEASE-v0.2.3.md) · [完整更新记录](./CHANGELOG.md)
 
 > **⚠️ 本软件完全免费且永久免费！** 如果你是付费购买得到的本软件，说明你遇到了倒卖的骗子，请立即差评退款并举报商家！本软件没有客服，也没有微信公众号之类的所谓「官方账号」，谨防被骗！
 
@@ -34,11 +34,21 @@
 
 ## 📥 下载安装
 
-前往 [Releases 发布页](https://github.com/fssdyql/LX-music-BLive-desktop/releases) 下载最新版安装包。Windows 64 位用户请选择 `LX-music-BLive-Desktop-v0.2.2-x64-Setup.exe`，直接运行安装即可。`latest.yml` 供自动更新使用，无需手动打开。
+前往 [Releases 发布页](https://github.com/fssdyql/LX-music-BLive-desktop/releases) 下载最新版安装包。Windows 64 位用户请选择 `LX-music-BLive-Desktop-v0.2.3-x64-Setup.exe`，直接运行安装即可。`latest.yml` 供自动更新使用，无需手动打开。
 
 软件内置更新检查与自动更新（设置 → 软件更新），更新源即本仓库的 Releases。
 
 ## ✨ 相比原版的新增功能
+
+### 高级均衡器与播放过渡
+
+- 在「播放详情 → 音效设置」打开「高级均衡器」，将 [JSON 示例](./doc/advanced-eq.example.json) 拖入频谱区，或点击选择文件。普通十段均衡器和高级配置库分开保存，切回普通模式即可继续使用原有预设。
+- 每份 JSON 定义 1 至 40 段滤波器。可查看实时频谱、EQ 和目标曲线，使用 A/B 响度匹配、自动增益补偿、限幅或软削波、过采样、M/S 以及单段试听。界面不提供频段编辑。[格式说明及试听方法](./doc/advanced-eq.md)
+
+在「设置 → 播放设置」中可分别开启以下功能，默认均关闭：
+
+- **歌曲末尾自动切歌**：仅在最后 15%（最多 8 秒）内检测尾音。左右声道持续约 0.5 秒接近静音时，按当前播放模式结束本曲。轻微底噪也能识别，手动静音不会触发。听曲末有意留白的音乐时建议关闭此项。
+- **切歌淡入淡出**：切歌、暂停和恢复播放时平滑调节音量。拖动滑块设置每次淡入或淡出的时长（50 至 1000 ms），选中滑块后可用左右方向键按 10 ms 微调，点击重置按钮恢复默认 300 ms。拖动进度条、点击歌词定位和快进快退使用更短的过渡，暂停时跳转不会开始播放。
 
 ### 🎤 直播间模式（多平台弹幕点歌）
 

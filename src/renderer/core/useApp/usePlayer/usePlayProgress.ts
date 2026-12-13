@@ -2,7 +2,7 @@ import { onBeforeUnmount, watch } from '@common/utils/vueTools'
 import { formatPlayTime2, getRandom } from '@common/utils/common'
 import { throttle } from '@common/utils'
 import { savePlayInfo } from '@renderer/utils/ipc'
-import { onTimeupdate, getCurrentTime, getDuration, setCurrentTime, onVisibilityChange } from '@renderer/plugins/player'
+import { onTimeupdate, getCurrentTime, getDuration, setCurrentTime, onVisibilityChange, isEmpty } from '@renderer/plugins/player'
 import { playProgress, setNowPlayTime, setMaxplayTime } from '@renderer/store/player/playProgress'
 import { musicInfo, playMusicInfo, playInfo } from '@renderer/store/player/state'
 // import { getList } from '@renderer/store/utils'
@@ -61,14 +61,16 @@ export default () => {
     if (!musicInfo.id) return
     if (maxTime != null) setMaxplayTime(maxTime)
     console.log('setProgress', time, maxTime)
-    if (time > 0) restorePlayTime = time
+    // Only defer a seek when no resource is ready. Reapplying it on the next
+    // playing event would jump again after each interactive seek.
+    restorePlayTime = isEmpty() || !getDuration() ? time : 0
     if (mediaBuffer.playTime) {
       clearBufferTimeout()
       mediaBuffer.playTime = time
       startBuffering()
     }
     setNowPlayTime(time)
-    setCurrentTime(time)
+    if (!isEmpty() && getDuration()) setCurrentTime(time, true)
 
     // if (!isPlay) audio.play()
   }
@@ -127,8 +129,9 @@ export default () => {
   }
 
   const handleSetPlayInfo = () => {
-    // restorePlayTime = playProgress.nowPlayTime
-    setCurrentTime(restorePlayTime = playProgress.nowPlayTime)
+    // musicToggled fires before the outgoing track has finished fading.
+    // Apply the new position on playing, never seek the outgoing source.
+    restorePlayTime = playProgress.nowPlayTime
     // setMaxplayTime(playProgress.maxPlayTime)
     handlePause()
     if (!playMusicInfo.isTempPlay && playMusicInfo.listId) {
@@ -176,7 +179,7 @@ export default () => {
   window.app_event.on('musicToggled', handleSetPlayInfo)
 
   const rOnTimeupdate = onTimeupdate(() => {
-    setNowPlayTime(getCurrentTime())
+    if (!isEmpty()) setNowPlayTime(getCurrentTime())
   })
 
   let currentPlayTime = 0

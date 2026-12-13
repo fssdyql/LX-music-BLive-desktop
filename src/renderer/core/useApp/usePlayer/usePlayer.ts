@@ -3,6 +3,7 @@ import { useI18n } from '@renderer/plugins/i18n'
 import { setTitle } from '@renderer/utils'
 
 import {
+  configureTransitions,
   getCurrentTime,
   getDuration,
   setPause, setStop,
@@ -49,6 +50,9 @@ export default () => {
   useVolume()
   useMaxOutputChannelCount()
   useSoundEffect()
+  watch(() => [appSetting['player.fade'], appSetting['player.fadeDuration'], appSetting['player.skipSilentTail']], () => {
+    configureTransitions(appSetting['player.fade'] ? appSetting['player.fadeDuration'] : 0, appSetting['player.skipSilentTail'])
+  }, { immediate: true })
   usePlaybackRate()
   useWatchList()
   usePreloadNextMusic()
