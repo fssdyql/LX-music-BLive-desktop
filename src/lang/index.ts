@@ -1,71 +1,40 @@
+import languages from './languages.json'
 import zh_cn from './zh-cn.json'
 import zh_tw from './zh-tw.json'
 import en_us from './en-us.json'
+import ja_jp from './ja-jp.json'
+import ru_ru from './ru-ru.json'
 import ko_kr from './ko-kr.json'
 
-// 各语言包的键集合并不完全一致（ko-kr 等语言的翻译滞后于 zh-cn），
-// 因此 Message 取全部语言键的并集且每个键可选，缺失的键在运行时回退到 fallback（zh-cn）
-export type MessageKey =
-  keyof typeof zh_cn | keyof typeof zh_tw | keyof typeof en_us | keyof typeof ko_kr
-
-type Message = Partial<Record<MessageKey, string>>
-
-type Messages = Record<(typeof langs)[number]['locale'], Message>
-
-const langs = [
-  {
-    name: 'English',
-    locale: 'en-us',
-    country: 'us',
-    message: en_us,
-  },
-  {
-    name: '한국어',
-    locale: 'ko-kr',
-    country: 'kr',
-    message: ko_kr,
-  },
-  {
-    name: '简体中文',
-    locale: 'zh-cn',
-    // alternate: 'zh-hans',
-    country: 'cn',
-    fallback: true,
-    message: zh_cn,
-  },
-  {
-    name: '繁體中文',
-    locale: 'zh-tw',
-    // alternate: 'zh-hk',
-    country: 'cn',
-    message: zh_tw,
-  },
-] as const
-
-const langList: Array<{
-  name: string
-  locale: keyof Messages
-  alternate?: string
-}> = []
-// @ts-expect-error
-const messages: Messages = {}
-langs.forEach(item => {
-  langList.push({
-    name: item.name,
-    locale: item.locale,
-    // alternate: item.alternate,
-  })
-  messages[item.locale] = item.message
-})
-
-export {
-  langList,
-  messages,
+const packs = {
+  'zh-cn': zh_cn,
+  'zh-tw': zh_tw,
+  'en-us': en_us,
+  'ja-jp': ja_jp,
+  'ru-ru': ru_ru,
+  'ko-kr': ko_kr,
 }
 
-export type {
-  Messages,
-  Message,
+type Locale = keyof typeof packs
+// 允许各语言包缺少部分词条，运行时由 i18n 回退。
+export type MessageKey = { [L in Locale]: keyof typeof packs[L] }[Locale]
+export type Message = Partial<Record<MessageKey, string>>
+export type Messages = Record<Locale, Message>
+
+export const messages: Messages = packs
+export const langList = languages as Array<{
+  name: string
+  locale: Locale
+  alternate?: string
+}>
+
+export const resolveLocale = (language: string): Locale => {
+  const tag = language.toLowerCase().replaceAll('_', '-')
+  const exact = langList.find(lang => lang.locale == tag || lang.alternate == tag)
+  if (exact) return exact.locale
+  const [code, ...variants] = tag.split('-')
+  if (code == 'zh' && variants.some(part => ['hant', 'tw', 'hk', 'mo'].includes(part))) return 'zh-tw'
+  return langList.find(lang => lang.locale.startsWith(code + '-'))?.locale ?? 'en-us'
 }
 
 export * from './i18n'

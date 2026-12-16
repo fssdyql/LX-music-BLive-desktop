@@ -267,6 +267,7 @@ declare namespace LX {
     config: {
       themeColors: ThemeColors
       extInfo: {
+        '--play-detail-underlay'?: 'hidden' | 'visible'
         '--color-app-background': string
         '--color-main-background': string
         '--color-nav-font': string

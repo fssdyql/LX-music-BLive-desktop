@@ -187,6 +187,7 @@ export default {
       } else {
         list.push({
           singer: formatSingerName(item.ar, 'name'),
+          artists: item.ar?.map?.(s => ({ name: s.name, id: s.id })),
           name: item.name ?? '',
           albumName: item.al?.name,
           albumId: item.al?.id,

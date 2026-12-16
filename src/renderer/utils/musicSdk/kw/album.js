@@ -1,6 +1,6 @@
 import { httpFetch } from '../../request'
 import { decodeName } from '../../index'
-import { formatSinger, objStr2JSON } from './util'
+import { formatSinger, objStr2JSON, getArtists } from './util'
 
 // let requestObj_list
 export default {
@@ -10,7 +10,7 @@ export default {
     // console.log(rawList)
     // console.log(rawList.length, rawList2.length)
     return rawList.map((item, inedx) => {
-      let formats = item.formats.split('|')
+      const formats = (item.formats || '').split('|')
       let types = []
       let _types = {}
       if (formats.includes('MP3128')) {
@@ -52,9 +52,10 @@ export default {
       // types.reverse()
       return {
         singer: formatSinger(decodeName(item.artist)),
+        artists: getArtists(decodeName(item.artist), item.artistid),
         name: decodeName(item.name),
-        albumName,
-        albumId,
+        albumName: albumName ?? decodeName(item.album || ''),
+        albumId: albumId ?? item.albumid,
         songmid: item.id,
         source: 'kw',
         interval: null,

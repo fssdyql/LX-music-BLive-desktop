@@ -1,5 +1,5 @@
 import { eapiRequest } from './utils/index'
-import { formatPlayTime, sizeFormate } from '../../index'
+import musicSearch from './musicSearch'
 import { formatSingerName } from '../utils'
 
 export default {
@@ -8,7 +8,7 @@ export default {
    * @param {*} id
    */
   getInfo(id) {
-    return eapiRequest('/api/artist/head/info/get', { id }).then(({ body }) => {
+    return eapiRequest('/api/artist/head/info/get', { id }).promise.then(({ body }) => {
       if (!body || body.code != 200) throw new Error('get singer info faild.')
       return {
         source: 'wy',
@@ -33,12 +33,11 @@ export default {
    * @param {*} limit
    */
   getSongList(id, page = 1, limit = 100) {
-    if (page === 1) page = 0
     return eapiRequest('/api/v2/artist/songs', {
       id,
       limit,
-      offset: limit * page,
-    }).then(({ body }) => {
+      offset: limit * (page - 1),
+    }).promise.then(({ body }) => {
       if (!body.songs || body.code != 200) throw new Error('get singer song list faild.')
 
       const list = this.filterSongList(body.songs)
@@ -47,6 +46,7 @@ export default {
         limit,
         page,
         total: body.total,
+        more: body.more,
         source: 'wy',
       }
     })
@@ -58,11 +58,10 @@ export default {
    * @param {*} limit
    */
   getAlbumList(id, page = 1, limit = 10) {
-    if (page === 1) page = 0
     return eapiRequest(`/api/artist/albums/${id}`, {
       limit,
-      offset: limit * page,
-    }).then(({ body }) => {
+      offset: limit * (page - 1),
+    }).promise.then(({ body }) => {
       if (!body.hotAlbums || body.code != 200) throw new Error('get singer album list faild.')
 
       const list = this.filterAlbumList(body.hotAlbums)
@@ -71,7 +70,8 @@ export default {
         list,
         limit,
         page,
-        total: body.artist.albumSize,
+        total: body.artist?.albumSize,
+        more: body.more,
       }
     })
   },
@@ -84,7 +84,8 @@ export default {
         count: item.size,
         info: {
           name: item.name,
-          author: formatSingerName(item.artists),
+          author: formatSingerName(item.artists ?? (item.artist ? [item.artist] : [])),
+          artists: item.artists ?? (item.artist ? [item.artist] : []),
           img: item.picUrl,
           desc: null,
         },
@@ -93,58 +94,11 @@ export default {
     return list
   },
   filterSongList(raw) {
-    const list = []
-    raw.forEach(item => {
-      if (!item.id) return
-
-      const types = []
-      const _types = {}
-      let size
-      item.privilege.chargeInfoList.forEach(i => {
-        switch (i.rate) {
-          case 128000:
-            size = item.lMusic ? sizeFormate(item.lMusic.size) : null
-            types.push({ type: '128k', size })
-            _types['128k'] = {
-              size,
-            }
-          case 320000:
-            size = item.hMusic ? sizeFormate(item.hMusic.size) : null
-            types.push({ type: '320k', size })
-            _types['320k'] = {
-              size,
-            }
-          case 999000:
-            size = item.sqMusic ? sizeFormate(item.sqMusic.size) : null
-            types.push({ type: 'flac', size })
-            _types.flac = {
-              size,
-            }
-          case 1999000:
-            size = item.hrMusic ? sizeFormate(item.hrMusic.size) : null
-            types.push({ type: 'flac24bit', size })
-            _types.flac24bit = {
-              size,
-            }
-        }
-      })
-
-      list.push({
-        singer: formatSingerName(item.artists),
-        name: item.name,
-        albumName: item.album.name,
-        albumId: item.album.id,
-        songmid: item.id,
-        source: 'wy',
-        interval: formatPlayTime(item.duration),
-        img: null,
-        lrc: null,
-        otherSource: null,
-        types,
-        _types,
-        typeUrl: {},
-      })
-    })
-    return list
+    return musicSearch.handleResult(raw.map(song => ({
+      ...song,
+      ar: song.ar ?? song.artists,
+      al: song.al ?? song.album,
+      dt: song.dt ?? song.duration,
+    })))
   },
 }

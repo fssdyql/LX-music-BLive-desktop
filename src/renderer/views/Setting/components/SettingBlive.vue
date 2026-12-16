@@ -186,11 +186,11 @@ dd(v-if="appSetting['blive.enable']")
     .gap-top.p.small(:class="$style.tipText") {{ $t('setting__blive_request_approval_tip') }}
     .gap-top(v-if="appSetting['blive.requestApproval']" :class="$style.row")
       span(:class="$style.label") {{ $t('setting__blive_request_approval_accept_hotkey') }}
-      base-input(:class="$style.input" :readonly="true" :model-value="appSetting['blive.requestApprovalAcceptHotkey']" :placeholder="$t('setting__blive_request_approval_hotkey_tip')" @focus="startRecordHotkey('accept')" @keydown="recordHotkey($event, 'accept')")
+      base-input(:class="$style.input" :readonly="true" :model-value="appSetting['blive.requestApprovalAcceptHotkey']" :placeholder="$t('setting__blive_request_approval_hotkey_placeholder')" @focus="startRecordHotkey('accept')" @keydown="recordHotkey($event, 'accept')")
       base-btn.btn(min @click="updateSetting({'blive.requestApprovalAcceptHotkey': ''})") {{ $t('setting__blive_remove') }}
     .gap-top(v-if="appSetting['blive.requestApproval']" :class="$style.row")
       span(:class="$style.label") {{ $t('setting__blive_request_approval_reject_hotkey') }}
-      base-input(:class="$style.input" :readonly="true" :model-value="appSetting['blive.requestApprovalRejectHotkey']" :placeholder="$t('setting__blive_request_approval_hotkey_tip')" @focus="startRecordHotkey('reject')" @keydown="recordHotkey($event, 'reject')")
+      base-input(:class="$style.input" :readonly="true" :model-value="appSetting['blive.requestApprovalRejectHotkey']" :placeholder="$t('setting__blive_request_approval_hotkey_placeholder')" @focus="startRecordHotkey('reject')" @keydown="recordHotkey($event, 'reject')")
       base-btn.btn(min @click="updateSetting({'blive.requestApprovalRejectHotkey': ''})") {{ $t('setting__blive_remove') }}
     .gap-top.p.small(v-if="appSetting['blive.requestApproval']" :class="$style.tipText") {{ $t('setting__blive_request_approval_hotkey_tip') }}
     .gap-top
@@ -375,7 +375,7 @@ export default {
     // 🌟 切换到含抖音的模式时提示这是实验性功能（只提示一次）
     const handlePlatformChange = (mode) => {
       if (mode != 'bilibili' && !appSetting['blive.experimentalPrompted']) {
-        void dialog(t('setting__blive_platform_experimental')).then(confirmed => {
+        void dialog.confirm(t('setting__blive_platform_experimental')).then(confirmed => {
           updateSetting({ 'blive.experimentalPrompted': true })
           if (!confirmed) return
           updateSetting({ 'blive.platform': mode })

@@ -99,6 +99,7 @@ export default (songmid) => {
     }
     return {
       singer: getSinger(item.singer),
+      artists: item.singer?.map?.(s => ({ name: s.name, id: s.mid || s.id })),
       name: item.title,
       albumName,
       albumId,

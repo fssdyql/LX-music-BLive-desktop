@@ -76,7 +76,8 @@ export default {
         info: {
           name: item.albumname,
           author: item.singername,
-          img: item.replaceAll('{size}', '480'),
+          artists: item.singerid ? [{ id: item.singerid, name: item.singername }] : [],
+          img: (item.imgurl || item.sizable_cover || '').replace('{size}', '480'),
           desc: item.intro,
         },
       }

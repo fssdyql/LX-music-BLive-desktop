@@ -1,6 +1,6 @@
 import { httpFetch } from '../../request'
 import { formatPlayTime, decodeName } from '../../index'
-import { formatSinger, objStr2JSON } from './util'
+import { formatSinger, objStr2JSON, getArtists } from './util'
 import album from './album'
 
 export default {
@@ -284,6 +284,7 @@ export default {
 
       return {
         singer: item.artists.map(s => s.name).join('、'),
+        artists: item.artists.map(s => ({ name: s.name, id: s.id ?? s.artistId })),
         name: item.name,
         albumName: item.album,
         albumId: item.albumId,
@@ -474,6 +475,7 @@ export default {
 
       return {
         singer: formatSinger(decodeName(item.artist)),
+        artists: getArtists(decodeName(item.artist), item.artistid),
         name: decodeName(item.name),
         albumName: decodeName(item.album),
         albumId: item.albumid,

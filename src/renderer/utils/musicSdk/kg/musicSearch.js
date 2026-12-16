@@ -50,6 +50,7 @@ export default {
     }
     return {
       singer: decodeName(formatSingerName(rawData.Singers, 'name')),
+      artists: rawData.Singers?.map?.(s => ({ name: decodeName(s.name), id: s.id ?? s.singerid })),
       name: decodeName(`${rawData.OriSongName}${rawData.Suffix ? ` ${rawData.Suffix}` : ''}`),
       albumName: decodeName(rawData.AlbumName),
       albumId: rawData.AlbumID,

@@ -1,10 +1,12 @@
 <template>
   <div id="container" class="view-container">
-    <layout-aside id="left" />
-    <div id="right">
-      <layout-toolbar id="toolbar" />
-      <layout-view id="view" />
-      <layout-play-bar id="player" />
+    <div class="main-window animated">
+      <layout-aside id="left" />
+      <div id="right">
+        <layout-toolbar id="toolbar" />
+        <layout-view id="view" />
+        <layout-play-bar id="player" />
+      </div>
     </div>
     <layout-icons />
     <!-- 🌟 点歌申请弹窗与点歌提示（右上角） -->
@@ -131,6 +133,35 @@ body {
   display: flex;
   height: 100%;
   background-color: var(--color-app-background);
+}
+
+.main-window {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+// 与播放页共用 .animated 的时长和缓动，只裁掉已经被覆盖的部分。
+.cover-play-detail #container {
+  &:has(> .play-detail) > .main-window {
+    visibility: hidden;
+    clip-path: inset(0 100% 0 0);
+  }
+  &:has(> .play-detail.slideInRight) > .main-window {
+    animation-name: coverMainWindow;
+  }
+  &:has(> .play-detail.slideOutDown) > .main-window {
+    animation-name: revealMainWindow;
+  }
+}
+
+@keyframes coverMainWindow {
+  from { visibility: visible; clip-path: inset(0); }
+  to { visibility: hidden; clip-path: inset(0 100% 0 0); }
+}
+@keyframes revealMainWindow {
+  from { visibility: visible; clip-path: inset(0 0 100% 0); }
+  to { visibility: visible; clip-path: inset(0); }
 }
 
 #left {

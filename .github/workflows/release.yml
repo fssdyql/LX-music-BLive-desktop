@@ -1,0 +1,206 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'publish/RELEASE-v0.2.4.md'
+
+permissions:
+  contents: write
+
+env:
+  IS_CI: 'true'
+
+jobs:
+  Windows:
+    if: startsWith(github.event.head_commit.message, '发布 BLive v0.2.4：')
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - name: Check out git repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Get npm cache directory
+        shell: pwsh
+        run: echo "NPM_CACHE=$(npm config get cache)" >> $env:GITHUB_ENV
+
+      - name: Cache node modules
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.NPM_CACHE }}
+          key: ${{ runner.os }}-npm-cache-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-cache-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Extract version and changelog
+        id: meta
+        shell: pwsh
+        run: |
+          @'
+          const fs = require('fs');
+          const path = require('path');
+
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const version = pkg.version;
+          const changelog = fs.readFileSync('CHANGELOG.md', 'utf8').replace(/\r\n/g, '\n');
+
+          const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const headerRe = new RegExp(`^## \\[${escaped}\\] BLive - \\d{4}-\\d{2}-\\d{2}[^\\n]*(?:\\n|$)`, 'm');
+          const match = changelog.match(headerRe);
+
+          let notes = '';
+          if (match) {
+            const rest = changelog.slice(match.index + match[0].length);
+            const next = rest.match(/^## (?!#)/m);
+            notes = (next ? rest.slice(0, next.index) : rest).trim();
+          } else {
+            console.warn(`Warning: CHANGELOG.md entry not found for version ${version}`);
+          }
+
+          const notesPath = path.join(process.env.RUNNER_TEMP, 'release_notes.md');
+          fs.writeFileSync(notesPath, notes, 'utf8');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ntag=v${version}\nnotes_path=${notesPath}\n`);
+          '@ | Out-File -FilePath "$env:RUNNER_TEMP\extract_changelog.js" -Encoding utf8
+          node "$env:RUNNER_TEMP\extract_changelog.js"
+
+      - name: Prepare draft GitHub Release
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          NOTES_PATH: ${{ steps.meta.outputs.notes_path }}
+        run: |
+          @'
+          const fs = require('fs');
+          (async () => {
+            const token = process.env.GITHUB_TOKEN;
+            const repo = process.env.GITHUB_REPOSITORY;
+            const tag = process.env.TAG;
+            const version = process.env.VERSION;
+            const sha = process.env.GITHUB_SHA;
+            const body = fs.readFileSync(process.env.NOTES_PATH, 'utf8');
+            const headers = {
+              'Authorization': `Bearer ${token}`,
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': 'github-actions',
+              'X-GitHub-Api-Version': '2022-11-28',
+            };
+
+            const listRes = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, { headers });
+            if (!listRes.ok) throw new Error(`Failed to list releases: ${listRes.status} ${await listRes.text()}`);
+            const releases = await listRes.json();
+            let existing = releases.find(r => r.tag_name === tag);
+
+            if (!existing) {
+              const tagRes = await fetch(`https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`, { headers });
+              if (tagRes.ok) existing = await tagRes.json();
+            }
+
+            if (existing) {
+              const payload = { name: version, body };
+              if (existing.draft) payload.target_commitish = sha;
+              const patchRes = await fetch(`https://api.github.com/repos/${repo}/releases/${existing.id}`, {
+                method: 'PATCH',
+                headers: { ...headers, 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+              });
+              if (!patchRes.ok) throw new Error(`Failed to update release: ${patchRes.status} ${await patchRes.text()}`);
+            } else {
+              const createRes = await fetch(`https://api.github.com/repos/${repo}/releases`, {
+                method: 'POST',
+                headers: { ...headers, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  tag_name: tag,
+                  target_commitish: sha,
+                  name: version,
+                  body,
+                  draft: true,
+                }),
+              });
+              if (!createRes.ok) throw new Error(`Failed to create draft release: ${createRes.status} ${await createRes.text()}`);
+            }
+          })().catch(err => { console.error(err); process.exit(1); });
+          '@ | Out-File -FilePath "$env:RUNNER_TEMP\prepare_release.js" -Encoding utf8
+          node "$env:RUNNER_TEMP\prepare_release.js"
+
+      - name: Build src code
+        run: |
+          git status --porcelain
+          npm run build
+
+      - name: Release package
+        run: npm run publish:win:setup:x64
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          NOTES_PATH: ${{ steps.meta.outputs.notes_path }}
+        run: |
+          @'
+          const fs = require('fs');
+          (async () => {
+            const token = process.env.GITHUB_TOKEN;
+            const repo = process.env.GITHUB_REPOSITORY;
+            const tag = process.env.TAG;
+            const version = process.env.VERSION;
+            const sha = process.env.GITHUB_SHA;
+            const body = fs.readFileSync(process.env.NOTES_PATH, 'utf8');
+            const headers = {
+              'Authorization': `Bearer ${token}`,
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': 'github-actions',
+              'X-GitHub-Api-Version': '2022-11-28',
+            };
+
+            const listRes = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, { headers });
+            if (!listRes.ok) throw new Error(`Failed to list releases: ${listRes.status} ${await listRes.text()}`);
+            const releases = await listRes.json();
+            let existing = releases.find(r => r.tag_name === tag);
+
+            if (!existing) {
+              const tagRes = await fetch(`https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`, { headers });
+              if (tagRes.ok) existing = await tagRes.json();
+            }
+            if (!existing) throw new Error(`Release ${tag} not found`);
+
+            const payload = {
+              tag_name: tag,
+              name: version,
+              body,
+              draft: false,
+              make_latest: 'true',
+            };
+            if (existing.draft) payload.target_commitish = sha;
+
+            const patchRes = await fetch(`https://api.github.com/repos/${repo}/releases/${existing.id}`, {
+              method: 'PATCH',
+              headers: { ...headers, 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            if (!patchRes.ok) throw new Error(`Failed to publish release: ${patchRes.status} ${await patchRes.text()}`);
+          })().catch(err => { console.error(err); process.exit(1); });
+          '@ | Out-File -FilePath "$env:RUNNER_TEMP\publish_release.js" -Encoding utf8
+          node "$env:RUNNER_TEMP\publish_release.js"
+
+      - name: Generate file MD5
+        shell: pwsh
+        run: |
+          cd build
+          Get-FileHash *-x64-Setup.exe -Algorithm MD5 | Format-List

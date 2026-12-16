@@ -35,6 +35,7 @@
       window.dom_style = document.createElement('style')
 
       window.setTheme = colors => {
+        document.documentElement.classList.toggle('cover-play-detail', colors['--play-detail-underlay'] === 'hidden')
         window.dom_style.innerText = `:root {${(Object.entries(colors)).map(([key, value]) => `${key}:${value};`).join('')}}`
       }
       const applyThemeColor = (theme) => {

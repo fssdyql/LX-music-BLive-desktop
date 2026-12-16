@@ -61,13 +61,13 @@ const createI18n = (): I18n => {
     messages,
     message: messages[locale.value],
     setLanguage(_locale: Langs) {
-      this.locale = _locale
-      this.message = messages[_locale]
-      locale.value = _locale
+      this.locale = this.availableLocales.includes(_locale) ? _locale : this.fallbackLocale
+      this.message = messages[this.locale]
+      locale.value = this.locale
     },
     fillMessage(message: string, vals: TranslateValues): string {
       for (const [key, val] of Object.entries(vals)) {
-        message = message.replaceAll(`{${key}}`, String(val))
+        message = message.replaceAll(`{${key}}`, () => String(val))
       }
       return message
     },

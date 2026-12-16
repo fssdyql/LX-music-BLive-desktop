@@ -51,6 +51,8 @@ interface MFPluginInstance {
   getMediaSource?: (songInfo: any, quality: string) => Promise<{ url?: string, headers?: Record<string, string> } | null>
   getLyric?: (songInfo: any) => Promise<{ rawLrc?: string, translation?: string } | null>
   getMusicInfo?: (songInfo: any) => Promise<any>
+  getArtistWorks?: (artist: any, page: number, type: 'music' | 'album') => Promise<{ isEnd?: boolean, data?: any[] }>
+  getAlbumInfo?: (album: any, page: number) => Promise<{ isEnd?: boolean, albumItem?: any, musicList?: any[] }>
   importMusicSheet?: (url: string) => Promise<any[]>
   getTopLists?: () => Promise<any[]>
   getTopListDetail?: (topListItem: any, page: number) => Promise<{ isEnd?: boolean, musicList?: any[], topListItem?: any }>
@@ -485,6 +487,32 @@ export const searchPlatform = async(platform: string, keyword: string, page: num
 }
 
 // 🌟 排行榜列表（返回 MF 原始榜单树，渲染进程负责扁平化与缓存原始对象）
+// Keep the plugin's original entity fields: some platforms need more than an ID.
+export const getCatalogPage = async(platform: string, item: any, page: number, kind: 'artist' | 'album' | 'albums') => {
+  const plugin = loadedPlugins.get(platform)?.instance
+  if (!plugin || !item || !Number.isSafeInteger(page) || page < 1) return null
+  let rows: any[] | undefined
+  let isEnd: boolean | undefined
+  let albumItem: any
+  if (kind == 'album') {
+    if (plugin.getAlbumInfo) {
+      const result = await plugin.getAlbumInfo(item, page)
+      rows = result?.musicList ?? result?.albumItem?.musicList
+      albumItem = result?.albumItem
+      isEnd = result?.isEnd
+    }
+    if (!rows && page == 1) rows = item.musicList
+  } else {
+    if (!plugin.getArtistWorks || (kind != 'artist' && kind != 'albums')) return null
+    const result = await plugin.getArtistWorks(item, page, kind == 'albums' ? 'album' : 'music')
+    rows = result?.data
+    isEnd = result?.isEnd
+  }
+  if (!Array.isArray(rows)) return null
+  const list = rows.filter(Boolean).map(row => ({ ...row, _platform: platform }))
+  return { list, albumItem, isEnd: isEnd !== false || !list.length }
+}
+
 export const getTopLists = async(platform: string): Promise<any[]> => {
   const plugin = loadedPlugins.get(platform)?.instance
   if (!plugin?.getTopLists) throw new Error(`无 "${platform}" 平台插件或插件不支持排行榜`)

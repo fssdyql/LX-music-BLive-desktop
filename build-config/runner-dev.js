@@ -184,7 +184,10 @@ function startElectron() {
     args = args.concat(process.argv.slice(2))
   }
 
-  electronProcess = spawn(electron, args)
+  // Electron-based terminals can pass their Node-only mode to child processes.
+  const env = { ...process.env }
+  delete env.ELECTRON_RUN_AS_NODE
+  electronProcess = spawn(electron, args, { env })
 
   electronProcess.stdout.on('data', data => {
     electronLog(data, 'blue')
@@ -193,8 +196,12 @@ function startElectron() {
     electronLog(data, 'red')
   })
 
-  electronProcess.on('close', () => {
-    process.exit()
+  electronProcess.on('error', err => {
+    console.error('Failed to start Electron:', err)
+    process.exit(1)
+  })
+  electronProcess.on('close', code => {
+    process.exit(code ?? 1)
   })
 }
 

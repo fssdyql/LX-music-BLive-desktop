@@ -29,6 +29,7 @@ declare namespace LX {
       qualitys: MusicQualityType[]
       _qualitys: _MusicQualityType
       albumId?: string | number // 歌曲专辑ID
+      artists?: Array<{ name: string, id?: string | number }> // 同音源歌手标识（QQ 优先 mid）
     }
 
     interface MusicInfoMeta_local extends MusicInfoMetaBase {

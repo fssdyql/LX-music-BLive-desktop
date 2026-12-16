@@ -1,4 +1,6 @@
+import { openSongCatalog } from '@renderer/views/Search/catalogIdentity'
 import { useRouter } from '@common/utils/vueRouter'
+import { inject } from 'vue'
 import { computed, ref, reactive, nextTick } from '@common/utils/vueTools'
 import musicSdk from '@renderer/utils/musicSdk'
 import { useI18n } from '@renderer/plugins/i18n'
@@ -29,14 +31,8 @@ export default ({
   const t = useI18n()
   const router = useRouter()
   let currentSong
-  const catalog = type => {
-    const song = currentSong
-    const text = type === 'artist' ? song.singer?.split('、')[0] : song.meta?.albumName ?? song.albumName
-    if (!text) return
-    const platform = song.meta?.mfSong?._platform ?? song.meta?.mfSong?.platform
-    const source = platform ? 'mf__' + platform : song.source === 'local' ? 'all' : song.source
-    return router.push({ path: '/search', query: { source, type, text, page: 1, lookup: song.id, albumId: type === 'album' ? song.meta?.albumId : undefined } })
-  }
+  const nestedCatalog = inject('openNestedCatalog', null)
+  const catalog = type => openSongCatalog(router, currentSong, type, nestedCatalog)
   const menuLocation = reactive({ x: 0, y: 0 })
   const isShowItemMenu = ref(false)
 

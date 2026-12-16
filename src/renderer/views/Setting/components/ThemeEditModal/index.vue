@@ -108,10 +108,11 @@
             <div :class="$style.subContent" style="flex-wrap: wrap;">
               <base-checkbox id="theme_edit_modal__dark_font" v-model="isDarkFont" :class="$style.checkbox" :label="$t('theme_edit_modal__dark_font')" @change="handleDarkFont" />
               <base-checkbox id="theme_edit_modal__preview" v-model="preview" :class="$style.checkbox" :label="$t('theme_edit_modal__preview')" @change="handlePreview" />
+              <base-checkbox id="theme_edit_modal__cover" v-model="coverPlayer" :class="$style.checkbox" :label="$t('theme_edit_modal__cover')" @change="handleCoverPlayer" />
             </div>
           </div>
         </div>
-        <div :class="$style.subContent" style="flex: none;">
+        <div :class="$style.subContent" style="flex: none; margin-left: auto; flex-wrap: wrap;">
           <base-btn v-if="themeId" :class="$style.btn" @click="handleRemove">{{ $t('theme_edit_modal__remove') }}</base-btn>
           <base-btn v-if="themeId" :class="$style.btn" @click="handleSaveNew">{{ $t('theme_edit_modal__save_new') }}</base-btn>
           <!-- <base-btn :class="$style.btn" @click="handleCancel">{{ $t('btn_cancel') }}</base-btn> -->
@@ -165,6 +166,7 @@ export default {
     const isDark = ref(false)
     const isDarkFont = ref(false)
     const preview = ref(false)
+    const coverPlayer = ref(false)
     const bgImg = ref('')
     let bgImgRaw = ''
     let originBgName = ''
@@ -249,6 +251,7 @@ export default {
       theme = _theme
       // console.log(theme)
       themeName.value = theme.name
+      coverPlayer.value = theme.config.extInfo['--play-detail-underlay'] == 'hidden'
       isDark.value = theme.isDark
       isDarkFont.value = theme.isDarkFont ?? false
       currentBgPath = ''
@@ -423,6 +426,10 @@ export default {
         applyTheme(appSetting['theme.id'], appSetting['theme.lightId'], appSetting['theme.darkId'], themeInfo.dataPath)
       }
     }
+    const handleCoverPlayer = (enabled) => {
+      theme.config.extInfo['--play-detail-underlay'] = enabled ? 'hidden' : 'visible'
+      createPreview()
+    }
     const handleCancel = () => {
       handlePreview(false)
       emit('update:modelValue', false)
@@ -518,6 +525,8 @@ export default {
       handleDarkFont,
       preview,
       handlePreview,
+      coverPlayer,
+      handleCoverPlayer,
       handleCancel,
       handleSubmit,
       handleRemove,
@@ -769,7 +778,7 @@ export default {
 .footer {
   padding: 15px;
   display: flex;
-  flex-flow: row nowrap;
+  flex-flow: row wrap;
   align-items: center;
   justify-content: space-between;
   gap: 15px;

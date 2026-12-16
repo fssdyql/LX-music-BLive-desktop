@@ -11,7 +11,7 @@ dd
         @update:model-value="updateSetting({ 'cookie.playWithAccount': $event })")
 
 dd(v-for="item in platforms" :key="item.id")
-  h3(:id="`account_${item.id}`") {{ item.name }}
+  h3(:id="`account_${item.id}`") {{ $t(item.nameKey) }}
   div
     .p(:class="$style.statusLine")
       span(:class="[$style.status, loginStatus[item.id].loggedIn ? $style.loggedIn : null]")
@@ -22,7 +22,7 @@ dd(v-for="item in platforms" :key="item.id")
       textarea(
         :class="[$style.cookieInput, !privacyOn && appSetting[item.settingKey] ? $style.blurInput : null]"
         :value="privacyOn ? maskText(appSetting[item.settingKey]) : appSetting[item.settingKey]"
-        :placeholder="item.placeholder"
+        :placeholder="item.placeholderKey ? $t(item.placeholderKey) : item.placeholder"
         :readonly="privacyOn"
         rows="3"
         spellcheck="false"
@@ -60,11 +60,11 @@ export default {
     //    clickSelector: 打开官网后自动点击的登录入口，自动弹出登录框
     //    reloadCheckNames: 扫码确认后需重定向一次才种最终 Cookie 的平台（QQ），命中基础登录 Cookie 时自动重载页面完成兑换
     const platforms = [
-      { id: 'wy', name: '网易云音乐', settingKey: 'cookie.wy', qr: true, placeholder: 'MUSIC_U=xxx; __csrf=xxx; ...', login: { url: 'https://music.163.com/#/login', domain: 'music.163.com', checkNames: ['MUSIC_U'] } },
-      { id: 'tx', name: 'QQ音乐', settingKey: 'cookie.tx', qr: false, placeholder: 'uin=xxx; qqmusic_key=xxx; ...', login: { url: 'https://y.qq.com', domain: 'qq.com', checkNames: ['qqmusic_key', 'qm_keyst'], clickSelector: 'a.top_login__link, a.top_login_link, .mod_top_login a', reloadCheckNames: ['p_skey', 'p_uin'] } },
-      { id: 'kg', name: '酷狗音乐', settingKey: 'cookie.kg', qr: false, placeholder: 'token=xxx; userid=xxx; kg_mid=xxx; ...', login: { url: 'https://www.kugou.com', domain: 'kugou.com', checkNames: ['token', 'KuGoo'], clickSelector: '.cmhead1_d5._login' } },
-      { id: 'kw', name: '酷我音乐', settingKey: 'cookie.kw', qr: false, placeholder: 'userid=xxx; username=xxx; Hm_Iuvt_xxx=xxx; ...（请完整复制，需包含 Hm_Iuvt_ 字段）', login: { url: 'https://www.kuwo.cn', domain: 'kuwo.cn', checkNames: ['userid', 'kw_token'], clickSelector: '.reg_text span' } },
-      { id: 'mg', name: '咪咕音乐', settingKey: 'cookie.mg', qr: false, placeholder: 'pacmtoken=xxx; ...（新版官网登录后复制，需包含 pacmtoken 字段）', login: { url: 'https://music.migu.cn', domain: 'migu.cn', checkNames: ['pacmtoken', 'migu_music_sid', 'USER_ID'], clickSelector: '.right-login .login' } },
+      { id: 'wy', nameKey: 'setting__account_platform_wy', settingKey: 'cookie.wy', qr: true, placeholder: 'MUSIC_U=xxx; __csrf=xxx; ...', login: { url: 'https://music.163.com/#/login', domain: 'music.163.com', checkNames: ['MUSIC_U'] } },
+      { id: 'tx', nameKey: 'setting__account_platform_tx', settingKey: 'cookie.tx', qr: false, placeholder: 'uin=xxx; qqmusic_key=xxx; ...', login: { url: 'https://y.qq.com', domain: 'qq.com', checkNames: ['qqmusic_key', 'qm_keyst'], clickSelector: 'a.top_login__link, a.top_login_link, .mod_top_login a', reloadCheckNames: ['p_skey', 'p_uin'] } },
+      { id: 'kg', nameKey: 'source_kg', settingKey: 'cookie.kg', qr: false, placeholder: 'token=xxx; userid=xxx; kg_mid=xxx; ...', login: { url: 'https://www.kugou.com', domain: 'kugou.com', checkNames: ['token', 'KuGoo'], clickSelector: '.cmhead1_d5._login' } },
+      { id: 'kw', nameKey: 'source_kw', settingKey: 'cookie.kw', qr: false, placeholderKey: 'setting__account_placeholder_kw', login: { url: 'https://www.kuwo.cn', domain: 'kuwo.cn', checkNames: ['userid', 'kw_token'], clickSelector: '.reg_text span' } },
+      { id: 'mg', nameKey: 'source_mg', settingKey: 'cookie.mg', qr: false, placeholderKey: 'setting__account_placeholder_mg', login: { url: 'https://music.migu.cn', domain: 'migu.cn', checkNames: ['pacmtoken', 'migu_music_sid', 'USER_ID'], clickSelector: '.right-login .login' } },
     ]
 
     const loginStatus = reactive({

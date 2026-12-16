@@ -100,7 +100,7 @@ export default {
         const data = body?.req?.data
         if (body?.code != 0 || body.req?.code != 0 || !Array.isArray(data?.songList)) continue
         const rows = data.songList.map(row => row?.songInfo ?? row)
-        if (rows.some(isSong)) return { rows, total: Number(data.totalNum) || rows.length }
+        if (rows.some(isSong) || (!rows.length && Number(data.totalNum) <= begin)) return { rows, total: Number(data.totalNum ?? data.total) || begin + rows.length }
       } catch (error) {
         if (attempt) throw error
       }
@@ -200,6 +200,7 @@ export default {
       }
       list.push({
         singer: formatSingerName(item.singer ?? [], 'name'),
+        artists: item.singer?.map?.(s => ({ name: s.name, id: s.mid || s.id })),
         // name: item.name + (item.title_extra ?? ''),
         name: item.title || item.name,
         albumName,

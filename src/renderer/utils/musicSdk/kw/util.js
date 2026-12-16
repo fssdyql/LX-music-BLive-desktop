@@ -45,6 +45,11 @@ export const objStr2JSON = str => {
 
 
 export const formatSinger = rawData => rawData.replace(/&/g, '、')
+export const getArtists = (names, ids) => {
+  const idList = String(ids ?? '').split(/[,;&|、]/)
+  const artists = formatSinger(names).split('、')
+  return artists.map((name, index) => ({ name, id: artists.length === idList.length ? idList[index] : undefined }))
+}
 
 // export const matchToken = headers => {
 //   try {

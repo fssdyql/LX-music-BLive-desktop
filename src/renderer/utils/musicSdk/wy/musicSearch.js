@@ -87,6 +87,7 @@ export default {
 
         return {
           singer: this.getSinger(item.ar),
+          artists: item.ar?.filter(Boolean).map(s => ({ name: s.name, id: s.id })),
           name: item.name,
           albumName: item.al?.name,
           albumId: item.al?.id,

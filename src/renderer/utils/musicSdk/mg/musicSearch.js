@@ -98,6 +98,7 @@ export default {
 
       list.push({
         singer: formatSingerName(data.singerList ?? data.singers ?? []),
+        artists: (data.singerList ?? data.singers ?? []).map?.(s => ({ name: s.name ?? s.singerName, id: s.id ?? s.singerId })),
         name: data.name,
         albumName: data.album ?? data.albums?.[0]?.name,
         albumId: data.albumId ?? data.albums?.[0]?.id,

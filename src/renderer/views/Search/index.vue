@@ -79,7 +79,7 @@ const verifyQueryParams = async(to, from, next) => {
     if (!_page) page.value = 1
   }
   next()
-  void setSearchSetting({ source: _source, type: _type })
+  if (!to.query.lookup) void setSearchSetting({ source: _source, type: _type })
 }
 
 export default {
@@ -149,7 +149,7 @@ export default {
       return ids
     })
     watch(allSourceIds, (ids) => {
-      if (ids.length && !ids.includes(source.value)) handleSourceChange(ids[0])
+      if (!route.query.lookup && ids.length && !ids.includes(source.value)) handleSourceChange(ids[0])
     }, { immediate: true })
 
     // MF 源不显示歌单搜索

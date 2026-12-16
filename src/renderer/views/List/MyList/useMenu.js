@@ -10,6 +10,7 @@ export default ({
   handleRename,
   handleDuplicateList,
   handleSortList,
+  handleMoveList,
   handleOpenSourceDetailPage,
   handleImportList,
   handleExportList,
@@ -30,6 +31,7 @@ export default ({
   const t = useI18n()
   const menuLocation = reactive({ x: 0, y: 0 })
   const isShowMenu = ref(false)
+  const moveListId = ref('')
 
   const menus = computed(() => {
     return [
@@ -42,6 +44,11 @@ export default ({
         name: t('lists__sort_list'),
         action: 'sort',
         disabled: !menuControl.sort,
+      },
+      {
+        name: t('lists__move'),
+        action: 'move',
+        disabled: !moveListId.value || userLists.length < 2,
       },
       {
         name: t('lists__duplicate'),
@@ -97,6 +104,7 @@ export default ({
   }
 
   const showMenu = (event, index) => {
+    moveListId.value = userLists[index]?.id ?? ''
     let source
     switch (index) {
       case -1:
@@ -164,6 +172,9 @@ export default ({
         break
       case 'sort':
         handleSortList(listInfo)
+        break
+      case 'move':
+        if (moveListId.value && userLists.some(l => l.id == moveListId.value)) handleMoveList(moveListId.value)
         break
       case 'local_file':
         addLocalFile(listInfo)

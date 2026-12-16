@@ -185,53 +185,7 @@ export default {
 
 
 <style lang="less" module>
-@import '@renderer/assets/styles/layout.less';
-
-.main {
-  // padding: 15px 0;
-  // max-width: 70%;
-  // min-width: 200px;
-  display: flex;
-  flex-flow: column nowrap;
-  justify-content: center;
-  min-height: 0;
-  // max-height: 100%;
-  // overflow: hidden;
-  h2 {
-    font-size: 13px;
-    color: var(--color-font);
-    line-height: 1.3;
-    text-align: center;
-    padding: 15px;
-  }
-}
-
-.name {
-  color: var(--color-primary);
-}
-
-.btnContent {
-  flex: auto;
-  max-height: 100%;
-  padding-right: 15px;
-  display: flex;
-  flex-flow: row wrap;
-  justify-content: space-evenly;
-}
-
-@item-width: (100% / 3);
-.btn {
-  position: relative;
-  box-sizing: border-box;
-  margin-left: 15px;
-  margin-bottom: 15px;
-  height: 36px;
-  line-height: 36px;
-  padding: 0 10px !important;
-  width: calc(@item-width - 15px);
-  min-width: 160px;
-  .mixin-ellipsis-1();
-}
+@import './listPicker.less';
 
 .newList {
   border: 1px dashed var(--color-primary-font-hover);
@@ -270,25 +224,6 @@ export default {
   padding: 0 10px;
   border-radius: 0;
   display: none;
-}
-
-@item-width2: (100% / 4);
-@media (min-width: 1920px){
-  .btn {
-    width: calc(@item-width2 - 15px);
-  }
-}
-@item-width3: (100% / 5);
-@media (min-width: 2560px){
-  .btn {
-    width: calc(@item-width3 - 15px);
-  }
-}
-@item-width4: (100% / 6);
-@media (min-width: 3840px){
-  .btn {
-    width: calc(@item-width4 - 15px);
-  }
 }
 
 </style>

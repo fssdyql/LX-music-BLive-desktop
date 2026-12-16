@@ -67,7 +67,7 @@
         v-for="(item, index) in userLists"
         :key="item.id" class="user-list"
         :class="[$style.listsItem, {[$style.active]: item.id == listId}, {[$style.clicked]: rightClickItemIndex == index}, {[$style.fetching]: fetchingListStatus[item.id]}]"
-        :data-index="index" :aria-label="item.name" :aria-selected="defaultList.id == listId" @contextmenu="handleListsItemRigthClick($event, index)"
+        :data-index="index" :aria-label="item.name" :aria-selected="item.id == listId" @contextmenu="handleListsItemRigthClick($event, index)"
       >
         <span :class="$style.listsLabel" @click="handleListToggle(item.id, index + 2)">
           <transition name="list-active">
@@ -92,6 +92,7 @@
     <base-menu v-model="isShowMenu" :menus="menus" :xy="menuLocation" item-name="name" @menu-click="handleMenuClick" />
     <DuplicateMusicModal v-model:visible="isShowDuplicateMusicModal" :list-info="duplicateListInfo" />
     <ListSortModal v-model:visible="isShowListSortModal" :list-info="sortListInfo" />
+    <ListPositionModal :list-id="moveListId" @close="moveListId = ''" />
     <ListUpdateModal v-model:visible="isShowListUpdateModal" />
     <PlaylistSyncModal v-model:visible="isShowPlaylistSyncModal" />
   </div>
@@ -103,6 +104,7 @@ import { openUrl } from '@common/utils/electron'
 import musicSdk from '@renderer/utils/musicSdk'
 import DuplicateMusicModal from './components/DuplicateMusicModal.vue'
 import ListSortModal from './components/ListSortModal.vue'
+import ListPositionModal from './components/ListPositionModal.vue'
 import ListUpdateModal from './components/ListUpdateModal.vue'
 import PlaylistSyncModal from './components/PlaylistSyncModal.vue'
 
@@ -135,6 +137,7 @@ export default {
   components: {
     DuplicateMusicModal,
     ListSortModal,
+    ListPositionModal,
     ListUpdateModal,
     PlaylistSyncModal,
   },
@@ -156,6 +159,7 @@ export default {
     const { isShowListUpdateModal, handleUpdateSourceList } = useListUpdate()
     // 🌟 歌单同步弹窗
     const isShowPlaylistSyncModal = ref(false)
+    const moveListId = ref('')
     const { isShowListSortModal, sortListInfo, handleSortList } = useSort()
     const { isShowDuplicateMusicModal, duplicateListInfo, handleDuplicateList } = useDuplicate()
     const { handleRename, handleSaveListName, isShowNewList, isNewListLeave, handleCreateList } = useEditList({ dom_lists_list })
@@ -202,6 +206,7 @@ export default {
       handleUpdateSourceList,
       handleOpenSourceDetailPage,
       handleSortList,
+      handleMoveList(id) { moveListId.value = id },
       handleDuplicateList,
       handleRename,
       handleRemove,
@@ -262,6 +267,7 @@ export default {
       isShowPlaylistSyncModal,
       isShowListSortModal,
       sortListInfo,
+      moveListId,
       isShowDuplicateMusicModal,
       duplicateListInfo,
       handleSaveListName,

@@ -3,13 +3,14 @@ dt#play_history {{ $t('setting__play_history') }}
 dd
   .gap-top
     base-checkbox(id="setting_play_history_enable" :model-value="appSetting['playHistory.enable']" :label="$t('setting__play_history_enable')" @update:model-value="updateSetting({'playHistory.enable': $event})")
+  .p.small {{ $t('setting__play_history_enable_tip') }}
   .gap-top(:class="$style.summary")
     span {{ $t('setting__play_history_count', { count: playHistoryRecords.length }) }}
     span {{ $t('setting__play_history_duration', { duration: formatDuration(totalPlayDurationMs) }) }}
   .gap-top(:class="$style.actions")
     base-btn(min @click="exportRecords") {{ $t('setting__play_history_export') }}
     base-btn(min @click="chooseImport") {{ $t('setting__play_history_import') }}
-    base-btn(min @click="clearPlayHistory") {{ $t('setting__play_history_clear') }}
+    base-btn(min @click="confirmClear") {{ $t('setting__play_history_clear') }}
     input(ref="fileInput" type="file" accept=".json,.lxplayhistory" hidden @change="handleImport")
 dd
   h3 {{ $t('setting__play_history_recent') }}
@@ -25,7 +26,7 @@ dd
 </template>
 
 <script setup lang="ts">
-import { ref } from '@common/utils/vueTools'
+import { computed, ref } from '@common/utils/vueTools'
 import { appSetting, updateSetting } from '@renderer/store/setting'
 import { playHistoryRecords, totalPlayDurationMs, clearPlayHistory, importPlayHistory, type PlayHistoryRecord } from '@renderer/store/playHistory'
 import { dialog } from '@renderer/plugins/Dialog'
@@ -40,7 +41,14 @@ const formatDuration = (ms: number) => {
   const s = total % 60
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
 }
-const formatDate = (time: number) => new Date(time).toLocaleString()
+const dateFormatter = computed(() => new Intl.DateTimeFormat(appSetting['common.langId'] ?? undefined, {
+  dateStyle: 'short',
+  timeStyle: 'medium',
+}))
+const formatDate = (time: number) => Number.isFinite(time) ? dateFormatter.value.format(time) : ''
+const confirmClear = async() => {
+  if (await dialog.confirm(t('setting__play_history_clear_confirm'))) clearPlayHistory()
+}
 const exportRecords = () => {
   const payload = { type: 'lx-play-history', version: 1, records: playHistoryRecords }
   const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
@@ -58,15 +66,19 @@ const handleImport = async(event: Event) => {
   if (!file) return
   try {
     const data = JSON.parse(await file.text()) as { records?: PlayHistoryRecord[] }
-    if (!Array.isArray(data.records)) throw new Error('invalid format')
+    if (!Array.isArray(data?.records)) throw new Error(t('setting__play_history_import_invalid'))
     const merge = await dialog.confirm({
       message: t('setting__play_history_import_mode'),
-      confirmButtonText: t('setting__play_history_merge'),
-      cancelButtonText: t('setting__play_history_replace'),
+      confirmButtonText: t('setting__play_history_import_merge'),
+      cancelButtonText: t('setting__play_history_import_replace'),
     })
+    // 关闭选择框也会返回 false，不能据此直接覆盖现有记录。
+    if (!merge && !(await dialog.confirm(t('setting__play_history_replace_confirm')))) return
     importPlayHistory(data.records, merge ? 'merge' : 'replace')
-  } catch (err: any) {
-    void dialog(`${t('setting__play_history_import_failed')}: ${err.message}`)
+    void dialog(t('setting__play_history_import_success', { count: playHistoryRecords.length }))
+  } catch (err) {
+    const msg = err instanceof Error && !(err instanceof SyntaxError) ? err.message : t('setting__play_history_import_invalid')
+    void dialog(t('setting__play_history_import_failed', { msg }))
   }
 }
 </script>

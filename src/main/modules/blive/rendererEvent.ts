@@ -80,6 +80,7 @@ export default () => {
       case 'list': return mfHost.getLoadedPlugins()
       case 'search': return mfHost.searchAll(params.data)
       case 'search_platform': return mfHost.searchPlatform(params.data.platform, params.data.keyword, params.data.page, params.data.type)
+      case 'catalog_page': return mfHost.getCatalogPage(params.data.platform, params.data.item, params.data.page, params.data.kind)
       case 'toplists': return mfHost.getTopLists(params.data)
       case 'toplist_detail': return mfHost.getTopListDetail(params.data.platform, params.data.topListItem, params.data.page)
       // 🌟 任务1：歌单页 MF 歌单广场

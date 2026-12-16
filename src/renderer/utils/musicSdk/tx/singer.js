@@ -63,6 +63,7 @@ export const filterMusicInfoItem = item => {
   return {
     source: 'tx',
     singer: formatSingerName(item.singer, 'name'),
+    artists: item.singer?.map?.(s => ({ name: s.name, id: s.mid || s.id })),
     name: item.title,
     albumName,
     albumId,
@@ -188,7 +189,6 @@ export default {
    * @param {*} limit
    */
   getAlbumList(id, page = 1, limit = 10) {
-    if (page === 1) page = 0
     return createMusicuFetch({
       req: {
         module: 'music.musichallAlbum.AlbumListServer',
@@ -196,7 +196,7 @@ export default {
         param: {
           singerMid: id,
           order: 0,
-          begin: page * limit,
+          begin: (page - 1) * limit,
           num: limit,
           songNumTag: 0,
           singerID: 0,
@@ -222,7 +222,6 @@ export default {
    * @param {*} limit
    */
   async getSongList(id, page = 1, limit = 100) {
-    if (page === 1) page = 0
     return createMusicuFetch({
       req: {
         module: 'musichall.song_list_server',
@@ -230,7 +229,7 @@ export default {
         param: {
           singerMid: id,
           order: 1,
-          begin: page * limit,
+          begin: (page - 1) * limit,
           num: limit,
         },
       },
@@ -251,19 +250,20 @@ export default {
     return raw.map(item => {
       return {
         id: item.albumID,
-        mid: item.albumMid,
+        mid: item.albumMid || item.albumMID,
         count: item.totalNum,
         info: {
           name: item.albumName,
           author: item.singerName,
-          img: `https://y.gtimg.cn/music/photo_new/T002R500x500M000${item.albumMid}.jpg`,
+          artists: item.singerList,
+          img: `https://y.gtimg.cn/music/photo_new/T002R500x500M000${item.albumMid || item.albumMID}.jpg`,
           desc: null,
         },
       }
     })
   },
   filterSongList(raw) {
-    raw.map(item => {
+    return raw.map(item => {
       return filterMusicInfoItem(item.songInfo)
     })
   },

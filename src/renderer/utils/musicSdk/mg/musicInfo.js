@@ -66,6 +66,7 @@ export const filterMusicInfoList = (rawList) => {
 
     list.push({
       singer: formatSingerName(item.artists, 'name'),
+      artists: item.artists?.map?.(s => ({ name: s.name, id: s.id ?? s.singerId })),
       name: item.songName,
       albumName: item.album,
       albumId: item.albumId,
@@ -132,6 +133,7 @@ export const filterMusicInfoListV5 = (rawList) => {
 
     list.push({
       singer: formatSingerName(item.singerList, 'name'),
+      artists: item.singerList?.map?.(s => ({ name: s.name, id: s.id ?? s.singerId })),
       name: item.songName,
       albumName: item.album,
       albumId: item.albumId,
