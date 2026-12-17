@@ -6,6 +6,18 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [0.2.5] BLive - 2026-12-17
+
+### 新增
+
+- 在「设置 → 基本设置 → 自定义源 → MusicFree 插件管理」中，点击插件旁的「配置」即可填写该插件提供的选项。保存后，插件下次读取配置时即可使用新值，无需重启。配置界面支持六种语言。
+- 支持 WebDAV 插件。导入后可填写服务器地址、用户名、密码和歌曲存放路径。多个目录用英文逗号分隔，例如 /Music,/Live。
+
+### 优化与修复
+
+- 修复 MusicFree 插件读取用户变量时总是得到空值的问题。已安装的插件无需重新导入。密码输入时默认隐藏，保存时保留首尾空格。
+- 配置在本机加密保存，不随常规设置导出。同名插件选择「同时保留」时各自使用独立配置，选择「替换」时沿用原配置。移除插件时一并清除对应配置。
+
 ## [0.2.4] BLive - 2026-12-16
 
 ### 新增

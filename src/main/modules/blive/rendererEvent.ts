@@ -78,6 +78,8 @@ export default () => {
       case 'update': return mfHost.updatePlugin(params.data)
       case 'remove': return mfHost.removePlugin(params.data)
       case 'list': return mfHost.getLoadedPlugins()
+      case 'get_variables': return mfHost.getPluginVariables(params.data)
+      case 'set_variables': mfHost.setPluginVariables(params.data.id, params.data.values); break
       case 'search': return mfHost.searchAll(params.data)
       case 'search_platform': return mfHost.searchPlatform(params.data.platform, params.data.keyword, params.data.page, params.data.type)
       case 'catalog_page': return mfHost.getCatalogPage(params.data.platform, params.data.item, params.data.page, params.data.kind)

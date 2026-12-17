@@ -17,7 +17,7 @@ import {
   onBliveBotStatus,
   onBliveBotEvent,
 } from '@renderer/utils/ipc'
-import { bliveState, requestMetas, addLog, type BliveMFPluginInfo } from './state'
+import { bliveState, requestMetas, addLog, type BliveMFPluginInfo, type BliveMFUserVariable } from './state'
 import type { BlivePlatform } from './platform'
 import { addSongRequestRecord, updateSongRequestRecordMusic } from './songRequestRecord'
 import { parse as parseLyric } from './lyricParser'
@@ -798,6 +798,14 @@ export const checkMfPluginUpdates = async() => {
     if (!confirmed) continue
     await updateMfPluginOnline(update.id, plugin.sourceUrl)
   }
+}
+
+export const getMfPluginVariables = async(id: string) => {
+  return sendBliveMfAction<Array<BliveMFUserVariable & { value: string }>>({ action: 'get_variables', data: id })
+}
+
+export const setMfPluginVariables = async(id: string, values: Record<string, string>) => {
+  await sendBliveMfAction({ action: 'set_variables', data: { id, values } })
 }
 
 export const removeMfPlugin = async(id: string) => {

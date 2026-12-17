@@ -18,6 +18,7 @@ material-modal(:show="modelValue" bg-close teleport="#view" @close="handleClose"
             p(v-if="plugin.sourceUrl") {{ plugin.sourceUrl }}
             div
               base-checkbox(:id="`mf_plugin_alert_${plugin.id}`" :model-value="plugin.allowShowUpdateAlert !== false" :class="$style.checkbox" :label="$t('mf_plugin__allow_show_update_alert')" @update:model-value="handleChangeAllowUpdateAlert(plugin, $event)")
+          base-btn(v-if="hasOptions(plugin)" :class="$style.configBtn" min outline :disabled="importing || configBusy" @click.stop="openConfig(plugin)") {{ $t('mf_plugin__btn_config') }}
           base-btn(:class="$style.listBtn" outline :aria-label="$t('mf_plugin__btn_remove')" @click.stop="handleRemove(plugin)")
             svg(v-once version="1.1" xmlns="http://www.w3.org/2000/svg" xlink="http://www.w3.org/1999/xlink" viewBox="0 0 212.982 212.982" space="preserve")
               use(xlink:href="#icon-delete")
@@ -58,6 +59,26 @@ material-modal(:show="isShowOnlineImportModal" teleport="#view" @close="isShowOn
     div(:class="$style.onlineFooter")
       base-btn(:class="$style.onlineBtn" @click="isShowOnlineImportModal = false") {{ $t('btn_close') }}
       base-btn(:class="$style.onlineBtn" :disabled="importing" @click="handleOnlineImportSubmit") {{ importing ? $t('mf_plugin__input_loading') : $t('mf_plugin__input_confirm') }}
+
+material-modal(:show="showConfig" teleport="#view" @close="closeConfig" @after-leave="clearConfig")
+  main(v-if="config" :class="$style.onlineMain")
+    h2 {{ $t('mf_plugin__btn_config') }} · {{ config.title }}
+    div.scroll(:class="$style.configFields")
+      label(v-for="field in config.fields" :key="field.key" :class="$style.configField")
+        span {{ field.name || field.key }}
+        small(v-if="field.hint") {{ field.hint }}
+        base-input(
+          v-model="field.value"
+          :type="field.type == 'password' ? 'password' : 'text'"
+          :placeholder="field.key"
+          :trim="false"
+          :auto-paste="false"
+          :disabled="configBusy"
+          autocomplete="off"
+          spellcheck="false")
+    div(:class="$style.onlineFooter")
+      base-btn(:class="$style.onlineBtn" :disabled="configBusy" @click="closeConfig") {{ $t('btn_cancel') }}
+      base-btn(:class="$style.onlineBtn" :disabled="configBusy" @click="saveConfig") {{ $t('btn_save') }}
 </template>
 
 <script>
@@ -69,6 +90,9 @@ import { collectDroppedFiles } from '@renderer/utils/dropImport'
 import { readFile } from '@common/utils/nodejs'
 import { dialog } from '@renderer/plugins/Dialog'
 import {
+  bliveState,
+  getMfPluginVariables,
+  setMfPluginVariables,
   importMfPluginCode,
   importMfPluginOnline,
   importMfSubscribeOnline,
@@ -122,7 +146,55 @@ export default {
       }
     })
 
+    const showConfig = ref(false)
+    const configBusy = ref(false)
+    const config = ref(null)
+    const hasOptions = (plugin) => {
+      const loaded = bliveState.mfPlugins.find(p => p.id == plugin.id)
+      // 旧版插件列表缺少字段信息时，允许用户按需读取。
+      return (loaded?.userVariables ?? plugin.userVariables)?.length !== 0
+    }
+    const openConfig = async(plugin) => {
+      if (configBusy.value) return
+      configBusy.value = true
+      try {
+        const fields = await getMfPluginVariables(plugin.id)
+        if (!props.modelValue || !pluginList.value.some(p => p.id == plugin.id)) return
+        if (!fields.length) {
+          void dialog(t('mf_plugin__config_empty'))
+          return
+        }
+        config.value = { id: plugin.id, title: plugin.platform, fields }
+        showConfig.value = true
+      } catch {
+        void dialog(t('mf_plugin__config_load_error'))
+      } finally {
+        configBusy.value = false
+      }
+    }
+    const closeConfig = () => {
+      if (!configBusy.value) showConfig.value = false
+    }
+    const clearConfig = () => {
+      if (!showConfig.value) config.value = null
+    }
+    const saveConfig = async() => {
+      if (!config.value || configBusy.value) return
+      configBusy.value = true
+      try {
+        const { id, fields } = config.value
+        const values = Object.fromEntries(fields.map(field => [field.key, field.value]))
+        await setMfPluginVariables(id, values)
+        showConfig.value = false
+      } catch {
+        void dialog(t('mf_plugin__config_save_error'))
+      } finally {
+        configBusy.value = false
+      }
+    }
+
     const handleClose = () => {
+      closeConfig()
       emit('update:modelValue', false)
     }
 
@@ -292,6 +364,14 @@ export default {
       onlineImportMode,
       onlineUrl,
       pluginList,
+      config,
+      configBusy,
+      showConfig,
+      hasOptions,
+      openConfig,
+      closeConfig,
+      clearConfig,
+      saveConfig,
       isDragging,
       handleDragEnter,
       handleDragOver,
@@ -410,6 +490,32 @@ export default {
   display: flex;
   flex-flow: column nowrap;
   justify-content: center;
+}
+.configBtn {
+  flex: none;
+  height: 30px;
+  margin: 0 8px;
+}
+.configFields {
+  min-height: 0;
+  max-height: 50vh;
+  padding: 0 5px;
+}
+.configField {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 14px;
+  color: var(--color-font);
+  overflow-wrap: anywhere;
+  small {
+    font-size: 12px;
+    color: var(--color-font-label);
+    white-space: pre-wrap;
+  }
+  + .configField {
+    margin-top: 12px;
+  }
 }
 .listBtn {
   flex: none;

@@ -16,7 +16,9 @@
 
 本项目是 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop) 的第三方增强版本，沿用原版的核心播放和歌单功能，并整合了 [ikun-music-desktop](https://github.com/Huibq/ikun-music-desktop) 的更高音质支持。
 
-当前版本：**BLive v0.2.4**，已同步上游 lx-music-desktop **v2.12.7** 的相关更新。[本次更新说明](./publish/RELEASE-v0.2.4.md) · [完整更新记录](./CHANGELOG.md)
+当前版本：**BLive v0.2.5**，已同步上游 lx-music-desktop **v2.12.7** 的相关更新。[本次更新说明](./publish/RELEASE-v0.2.5.md) · [完整更新记录](./CHANGELOG.md)
+
+移植到手机的新项目 [FS-Music](https://github.com/fssdyql/LX-Music-FlowSync-Mobile) 已发行。
 
 > **⚠️ 本软件完全免费且永久免费！** 如果你是付费购买得到的本软件，说明你遇到了倒卖的骗子，请立即差评退款并举报商家！本软件没有客服，也没有微信公众号之类的所谓「官方账号」，谨防被骗！
 
@@ -34,7 +36,7 @@
 
 ## 📥 下载安装
 
-前往 [Releases 发布页](https://github.com/fssdyql/LX-music-BLive-desktop/releases) 下载最新版安装包。Windows 64 位用户请选择 `LX-music-BLive-Desktop-v0.2.4-x64-Setup.exe`，直接运行安装即可。`latest.yml` 供自动更新使用，无需手动打开。
+前往 [Releases 发布页](https://github.com/fssdyql/LX-music-BLive-desktop/releases) 下载最新版安装包。Windows 64 位用户请选择 `LX-music-BLive-Desktop-v0.2.5-x64-Setup.exe`，直接运行安装即可。`latest.yml` 供自动更新使用，无需手动打开。
 
 软件内置更新检查与自动更新（设置 → 软件更新），更新源即本仓库的 Releases。
 
@@ -125,6 +127,7 @@
 ### 🔌 音源框架：LX / MF / 双框架
 
 - **可导入 [MusicFree](https://github.com/maotoumao/MusicFree) 插件**：在设置中导入 / 更新 MF 插件（更新时自动备份旧版本），同名插件可通过别名共存；还支持通过 MF 插件**导入歌单链接**到默认歌单
+  - 在「设置 → 基本设置 → 自定义源 → MusicFree 插件管理」中点击「配置」，即可编辑插件提供的选项，例如 WebDAV 服务器地址、用户名、密码和歌曲目录。
 - **三种框架模式**：
   - LX 框架（内置源 + 自定义源）
   - MF 框架（MusicFree 插件）

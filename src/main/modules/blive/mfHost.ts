@@ -2,8 +2,9 @@
 // 插件文件保存于 userData/blive_mf_plugins/，由渲染进程管理插件列表（blive.mfPlugins 设置项）
 import fs from 'node:fs'
 import path from 'node:path'
-import { app, dialog, session } from 'electron'
+import { app, dialog, safeStorage, session } from 'electron'
 import { log } from '@common/utils'
+import { createVariableStore, getVariableFields, type MFUserVariable } from './mfVariables'
 
 // MF 插件运行时依赖包
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -15,6 +16,7 @@ const mfPackages: Record<string, any> = {
   'big-integer': require('big-integer'),
   qs: require('qs'),
   he: require('he'),
+  webdav: { ...require('webdav') },
 }
 const mfRequire = (name: string) => {
   const pkg = mfPackages[name]
@@ -40,11 +42,13 @@ export interface MFPluginInfo {
   platform: string
   version: string
   supports?: MFPluginSupports
+  userVariables: MFUserVariable[]
   // 🌟 共存导入时的平台别名（加载时覆盖 instance.platform，保证多插件同名共存）
   alias?: string
 }
 
 interface MFPluginInstance {
+  userVariables?: MFUserVariable[]
   platform: string
   version?: string
   search?: (keyword: string, page: number, type: string) => Promise<{ isEnd?: boolean, data?: any[] }>
@@ -71,6 +75,13 @@ const getSupports = (instance: MFPluginInstance): MFPluginSupports => ({
   songList: typeof instance.getRecommendSheetsByTag == 'function' && typeof instance.getMusicSheetInfo == 'function',
 })
 
+const getPluginMeta = (instance: MFPluginInstance) => ({
+  platform: instance.platform,
+  version: instance.version ?? '',
+  supports: getSupports(instance),
+  userVariables: getVariableFields(instance.userVariables),
+})
+
 // platform(或别名) -> { instance, id, alias, originalPlatform }
 const loadedPlugins = new Map<string, { instance: MFPluginInstance, id: string, alias?: string, originalPlatform: string }>()
 
@@ -83,6 +94,8 @@ const getPluginDir = () => {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
   return dir
 }
+
+const variables = createVariableStore(getPluginDir, safeStorage)
 
 // 底层拦截：为媒体资源自动注入自定义 HTTP 头，绕过平台的防盗链验证机制
 export const registerWebRequest = () => {
@@ -107,9 +120,9 @@ export const setAudioHeaders = (headers: Record<string, string> | null) => {
 }
 
 // 在沙箱内执行插件代码并返回实例（不注册到已加载列表）
-const evalPluginCode = (code: string): MFPluginInstance => {
+const evalPluginCode = (code: string, id?: string): MFPluginInstance => {
   const _module: { exports: any } = { exports: {} }
-  const env = { getUserVariables: () => ({}), os: process.platform, appVersion: 'lx-music-blive', lang: 'zh-CN' }
+  const env = { getUserVariables: () => id ? variables.read(id) : {}, os: process.platform, appVersion: 'lx-music-blive', lang: 'zh-CN' }
   const _process = { platform: process.platform, version: process.versions.node, env }
 
   // eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval
@@ -122,12 +135,13 @@ const evalPluginCode = (code: string): MFPluginInstance => {
 
 const loadPluginCode = (code: string, id: string, alias?: string): { success: boolean, msg?: string, info?: MFPluginInfo } => {
   try {
-    const instance = evalPluginCode(code)
+    const instance = evalPluginCode(code, id)
     const originalPlatform = instance.platform
     // 🌟 共存导入的插件用别名覆盖平台名（作为唯一标识注册）
     if (alias) instance.platform = alias
+    const info = { id, ...getPluginMeta(instance), alias }
     loadedPlugins.set(instance.platform, { instance, id, alias, originalPlatform })
-    return { success: true, info: { id, platform: instance.platform, version: instance.version ?? '', supports: getSupports(instance), alias } }
+    return { success: true, info }
   } catch (err: any) {
     return { success: false, msg: err.message }
   }
@@ -137,7 +151,7 @@ const loadPluginCode = (code: string, id: string, alias?: string): { success: bo
 export const probePluginCode = (code: string): { success: boolean, msg?: string, info?: Omit<MFPluginInfo, 'id'> } => {
   try {
     const instance = evalPluginCode(code)
-    return { success: true, info: { platform: instance.platform, version: instance.version ?? '', supports: getSupports(instance) } }
+    return { success: true, info: getPluginMeta(instance) }
   } catch (err: any) {
     return { success: false, msg: err.message }
   }
@@ -189,6 +203,7 @@ const createPluginId = () => `mf_${Date.now().toString(36)}${(importIdCounter++)
 // 启动/设置变更时按插件列表重新加载全部插件
 export const loadPlugins = (plugins: MFPluginInfo[]): MFPluginInfo[] => {
   loadedPlugins.clear()
+  variables.clearCache()
   const dir = getPluginDir()
   const loaded: MFPluginInfo[] = []
   for (const plugin of plugins) {
@@ -218,7 +233,7 @@ export const scanPluginDir = (knownIds: string[]): MFPluginInfo[] => {
     if (known.has(id)) continue
     try {
       const instance = evalPluginCode(fs.readFileSync(path.join(dir, file), 'utf-8'))
-      found.push({ id, platform: instance.platform, version: instance.version ?? '', supports: getSupports(instance) })
+      found.push({ id, ...getPluginMeta(instance) })
     } catch (err: any) {
       log.error('[blive] scan mf plugin failed:', file, err.message)
     }
@@ -227,8 +242,7 @@ export const scanPluginDir = (knownIds: string[]): MFPluginInfo[] => {
 }
 
 // 从代码字符串导入插件（本地/在线/订阅导入共用），成功后落盘；alias 用于同名共存导入
-export const importPluginFromCode = (code: string, alias?: string): { success: boolean, msg?: string, info?: MFPluginInfo } => {
-  const id = createPluginId()
+export const importPluginFromCode = (code: string, alias?: string, id = createPluginId()): { success: boolean, msg?: string, info?: MFPluginInfo } => {
   const result = loadPluginCode(code, id, alias)
   if (!result.success) return result
   fs.writeFileSync(path.join(getPluginDir(), `${id}.js`), code, 'utf-8')
@@ -248,19 +262,9 @@ export const importPluginWithCheck = async(code: string): Promise<{ success: boo
     oldVersion: existing.instance.version,
   })
   if (choice == 0) return { success: false, msg: 'canceled' }
-  if (choice == 1) {
-    // 替换：导入新插件（Map 同名覆盖），随后清理旧插件文件（配置条目由渲染进程按 platform 合并替换）
-    const oldId = existing.id
-    const result = importPluginFromCode(code)
-    if (result.success && result.info && oldId != result.info.id) {
-      const oldPath = path.join(getPluginDir(), `${oldId}.js`)
-      try {
-        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath)
-      } catch {}
-    }
-    return result
-  }
-  // 同时保留：以 "平台名 (n)" 别名共存导入
+  // 确认替换时沿用安装 ID，同时保留的副本则使用新 ID。
+  if (choice == 1) return importPluginFromCode(code, existing.alias, existing.id)
+
   let alias = ''
   for (let i = 2; ; i++) {
     alias = `${probe.info.platform} (${i})`
@@ -386,6 +390,26 @@ const findLoadedById = (id: string) => {
   return null
 }
 
+const getInstalledFile = (id: string) => {
+  const file = path.join(getPluginDir(), id + '.js')
+  if (!id || path.basename(id) != id || !fs.existsSync(file)) throw new Error('Plugin not found')
+  return file
+}
+
+export const getPluginVariables = (id: string) => {
+  const file = getInstalledFile(id)
+  // 旧版设置可能没有字段声明，按需读取未加载的插件，不将其加入启用列表。
+  const instance = findLoadedById(id)?.instance ?? evalPluginCode(fs.readFileSync(file, 'utf-8'))
+  const fields = getVariableFields(instance.userVariables)
+  const values = variables.read(id)
+  return fields.map(field => ({ ...field, value: Object.hasOwn(values, field.key) ? values[field.key] : '' }))
+}
+
+export const setPluginVariables = (id: string, values: Record<string, string>) => {
+  getInstalledFile(id)
+  variables.save(id, values)
+}
+
 // 🌟 从来源地址在线更新插件：旧版自动备份
 export const updatePluginOnline = async(id: string, url: string): Promise<{ success: boolean, msg?: string, info?: MFPluginInfo }> => {
   const oldPath = path.join(getPluginDir(), `${id}.js`)
@@ -413,6 +437,7 @@ export const updatePluginOnline = async(id: string, url: string): Promise<{ succ
 }
 
 export const removePlugin = (id: string) => {
+  variables.remove(id)
   for (const [platform, plugin] of loadedPlugins) {
     if (plugin.id == id) loadedPlugins.delete(platform)
   }
@@ -613,5 +638,5 @@ export const importMusicSheet = async(url: string): Promise<{ success: boolean, 
 }
 
 export const getLoadedPlugins = (): MFPluginInfo[] => {
-  return [...loadedPlugins.entries()].map(([platform, { instance, id, alias }]) => ({ id, platform, version: instance.version ?? '', supports: getSupports(instance), alias }))
+  return [...loadedPlugins.values()].map(({ instance, id, alias }) => ({ id, ...getPluginMeta(instance), alias }))
 }

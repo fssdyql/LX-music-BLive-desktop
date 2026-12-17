@@ -10,12 +10,20 @@ export interface BliveMFPluginSupports {
   songList: boolean
 }
 
+export interface BliveMFUserVariable {
+  key: string
+  name?: string
+  hint?: string
+  type?: 'password'
+}
+
 export interface BliveMFPluginInfo {
   id: string
   platform: string
   version: string
   // 🌟 任务2：能力标记（旧数据可能缺失，缺失视为全部支持）
   supports?: BliveMFPluginSupports
+  userVariables?: BliveMFUserVariable[]
   // 🌟 任务3：共存导入时的平台别名（注册用平台名 = 别名）
   alias?: string
   // 🌟 多选：是否启用（未设置视为启用）
