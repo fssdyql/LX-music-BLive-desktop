@@ -3,6 +3,9 @@ import { decodeName, formatPlayTime, sizeFormate, dateFormat, formatPlayCount } 
 import { formatSingerName } from '../utils'
 import { enrichQualityList } from './quality_detail'
 
+// 歌单搜索的 sum 可以很大，但接口只提供前 300 条的位置。
+const searchResultLimit = 300
+
 export default {
   _requestObj_tags: null,
   _requestObj_hotTags: null,
@@ -431,17 +434,8 @@ export default {
     })
       .promise.then(({ body }) => {
         if (body.code != 0) return this.search(text, page, limit, ++retryNum)
-        // 🌟 该接口翻页超过一定页数（约15页）后 data 或 data.list 不再返回，
-        // 视为已到最后一页，按已翻页数重算总数使分页收敛
-        if (!Array.isArray(body.data?.list)) {
-          return {
-            list: [],
-            limit,
-            total: (page - 1) * limit,
-            source: 'tx',
-          }
-        }
-        const list = body.data.list.map(item => {
+        const items = Array.isArray(body.data?.list) ? body.data.list : []
+        const list = items.map(item => {
           return {
             play_count: formatPlayCount(item.listennum),
             id: String(item.dissid),
@@ -455,13 +449,17 @@ export default {
             source: 'tx',
           }
         })
+        // TX 会过滤部分歌单，非末页也可能不足 limit 条，不能据此截断分页。
+        let total = (page - 1) * limit + list.length
+        if (list.length) {
+          const reported = Number(body.data.sum) || Number(body.data.display_num)
+          if (reported > total) total = reported
+          else if (!reported && list.length == limit) total++
+        }
         return {
           list,
           limit,
-          // 🌟 接口的 sum 字段虚高，不足一页即视为最后一页，按实际数量重算总数
-          total: list.length < limit
-            ? (page - 1) * limit + list.length
-            : Math.max(body.data.sum, page * limit + 1),
+          total: Math.min(total, searchResultLimit),
           source: 'tx',
         }
       })

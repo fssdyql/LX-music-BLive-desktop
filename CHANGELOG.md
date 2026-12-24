@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [0.2.6] BLive - 2026-12-24
+
+### 修复
+
+- 修复主窗口和桌面歌词跳过双冒号时间戳的问题。例如，`[00:17:27]` 对应 17.27 秒。原文和译文使用不同精度的时间戳时，也能按实际时间对齐。
+- 修复 TX（QQ 音乐）歌单搜索只显示第一页的问题。即使当前页未满，只要接口显示还有结果，仍可继续翻页。此修复同时适用于单源搜索和聚合搜索。
+
 ## [0.2.5] BLive - 2026-12-17
 
 ### 新增

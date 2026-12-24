@@ -16,7 +16,7 @@
 
 本项目是 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop) 的第三方增强版本，沿用原版的核心播放和歌单功能，并整合了 [ikun-music-desktop](https://github.com/Huibq/ikun-music-desktop) 的更高音质支持。
 
-当前版本：**BLive v0.2.5**，已同步上游 lx-music-desktop **v2.12.7** 的相关更新。[本次更新说明](./publish/RELEASE-v0.2.5.md) · [完整更新记录](./CHANGELOG.md)
+当前版本：**BLive v0.2.6**，已同步上游 lx-music-desktop **v2.12.7** 的相关更新。[本次更新说明](./publish/RELEASE-v0.2.6.md) · [完整更新记录](./CHANGELOG.md)
 
 移植到手机的新项目 [FS-Music](https://github.com/fssdyql/LX-Music-FlowSync-Mobile) 已发行。
 
@@ -36,7 +36,7 @@
 
 ## 📥 下载安装
 
-前往 [Releases 发布页](https://github.com/fssdyql/LX-music-BLive-desktop/releases) 下载最新版安装包。Windows 64 位用户请选择 `LX-music-BLive-Desktop-v0.2.5-x64-Setup.exe`，直接运行安装即可。`latest.yml` 供自动更新使用，无需手动打开。
+前往 [Releases 发布页](https://github.com/fssdyql/LX-music-BLive-desktop/releases) 下载最新版安装包。Windows 64 位用户请选择 `LX-music-BLive-Desktop-v0.2.6-x64-Setup.exe`，直接运行安装即可。`latest.yml` 供自动更新使用，无需手动打开。
 
 软件内置更新检查与自动更新（设置 → 软件更新），更新源即本仓库的 Releases。
 
