@@ -230,8 +230,20 @@ function init() {
   spinners.add('renderer', { text: 'renderer compiling' })
   spinners.add('renderer-lyric', { text: 'renderer-lyric compiling' })
   spinners.add('renderer-scripts', { text: 'renderer-scripts compiling' })
+  const startedAt = Date.now()
+  const elapsed = () => Math.floor((Date.now() - startedAt) / 1000)
+  let lastUpdate = 0
+  rendererConfig.plugins.push(new webpack.ProgressPlugin({
+    percentBy: 'modules',
+    handler(progress, stage) {
+      const seconds = elapsed()
+      if (!stage || seconds - lastUpdate < 5 || spinners.pick('renderer').status != 'spinning') return
+      lastUpdate = seconds
+      spinners.update('renderer', { text: `renderer ${stage} ${Math.floor(progress * 100)}% (${seconds}s)` })
+    },
+  }))
   function handleSuccess(name) {
-    spinners.succeed(name, { text: name + ' compile success!' })
+    spinners.succeed(name, { text: `${name} compile success! (${elapsed()}s)` })
   }
   function handleFail(name) {
     spinners.fail(name, { text: name + ' compile fail!' })

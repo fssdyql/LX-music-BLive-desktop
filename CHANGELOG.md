@@ -6,6 +6,17 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [0.2.7] BLive - 2026-12-27
+
+### 修复
+
+- 修复导入本地歌曲后，歌曲列表和播放界面不显示艺术家的问题（#3）。单条署名按原文显示，多条署名按顺序用「、」连接，忽略空白项。
+- **已导入的歌曲无需删除。** 右键原歌单，选择「添加本地歌曲」，再次选中原路径下的文件（可多选），即可补齐空白的艺术家。不会重复添加、打乱排序或覆盖已有署名。正在播放的歌曲也会同步更新，播放进度不变。
+
+### 开发体验
+
+- `npm run dev` 启动时显示主界面编译阶段、进度和耗时。主界面和桌面歌词的 Vue、JS 文件改为开发时增量检查，保留 TypeScript 类型检查和正式构建检查。
+
 ## [0.2.6] BLive - 2026-12-24
 
 ### 修复

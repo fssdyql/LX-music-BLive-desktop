@@ -75,7 +75,9 @@ export const createLocalMusicInfo = async(path: string): Promise<LX.Music.MusicI
   let ext = extname(path)
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
   let name = (metadata.common.title || basename(path, ext)).trim()
-  let singer = metadata.common.artists?.length ? metadata.common.artists.map(a => a.trim()).join('、') : ''
+  // 单条署名可能只存在于 artist，多人标签则优先按原顺序显示。
+  const artists = metadata.common.artists?.map(artist => artist.trim()).filter(Boolean)
+  const singer = artists?.length ? artists.join('、') : metadata.common.artist?.trim() ?? ''
   let interval = metadata.format.duration ? formatPlayTime(metadata.format.duration) : ''
   let albumName = metadata.common.album?.trim() ?? ''
 

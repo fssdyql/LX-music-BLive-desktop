@@ -141,6 +141,7 @@ module.exports = {
     }),
     new ESLintPlugin({
       extensions: ['js', 'vue'],
+      lintDirtyModulesOnly: isDev,
       formatter: require('eslint-formatter-friendly'),
     }),
   ],
