@@ -6,14 +6,14 @@ Sortable.mount(new AutoScroll())
 
 const noop = () => {}
 
-export default ({ dom_list, dragingItemClassName, filter, onUpdate, onStart = noop, onEnd = noop }) => {
+export default ({ dom_list, dragingItemClassName, filter, onUpdate, onStart = noop, onEnd = noop, options = {} }) => {
   let sortable
 
   onMounted(() => {
     sortable = Sortable.create(dom_list.value, {
       animation: 150,
+      ...options,
       disabled: true,
-      forceFallback: false,
       filter: filter ? '.' + filter : null,
       ghostClass: dragingItemClassName,
       onUpdate(event) {

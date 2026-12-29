@@ -6,6 +6,14 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [0.3.1] BLive - 2026-12-30
+
+### 修复 LX 源优先级拖动排序
+
+- 修复开启「禁用并发」后，在「LX源管理与测试」中长按鼠标左键无法拖动已启用音源的问题。
+- 按住音源约 250 毫秒，按钮高亮、光标变为抓取状态后，即可在同一平台内左右拖动。松开后保存顺序，越靠左优先级越高。也可在按钮获得焦点后使用左右方向键调整。
+- 短按仍可查看详情，右键可禁用或恢复音源。调整一个平台的顺序不会改变其他平台的设置，无需重新导入音源或清空测试记录。
+
 ## [0.3.0] BLive - 2026-12-29
 
 ### LX 源管理与测试

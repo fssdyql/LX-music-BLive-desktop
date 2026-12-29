@@ -58,20 +58,24 @@ const move = (to, from) => {
   ids.splice(to, 0, ids.splice(from, 1)[0])
   setOrder(props.source, ids)
 }
-// 只给本行已启用的列表挂载拖动，空行及禁用区不接收其他行的项目。
+// 全局样式禁用了原生拖放，必须在创建实例时为当前行选用指针拖动。
+const styles = useCssModule()
 const drag = useDrag({
   dom_list: list,
-  dragingItemClassName: useCssModule().dragging,
+  dragingItemClassName: styles.dragging,
+  options: {
+    forceFallback: true,
+    direction: 'horizontal',
+    delay: 250,
+    touchStartThreshold: 5,
+    fallbackTolerance: 3,
+    chosenClass: styles.chosen,
+  },
   onStart() { held = true },
   onEnd() { setTimeout(() => { held = false }, 0) },
   onUpdate: move,
 })
-onMounted(() => {
-  const instance = Sortable.get(list.value)
-  instance.option('delay', 250)
-  instance.option('touchStartThreshold', 5)
-  drag.setDisabled(false)
-})
+onMounted(() => { drag.setDisabled(false) })
 onBeforeUnmount(() => Sortable.get(list.value)?.destroy())
 </script>
 
@@ -97,6 +101,12 @@ onBeforeUnmount(() => Sortable.get(list.value)?.destroy())
     cursor: grab;
     padding: 6px 9px;
     .mixin-ellipsis-1();
+    &.chosen {
+      cursor: grabbing;
+      color: var(--color-button-font-selected);
+      background-color: var(--color-button-background-selected);
+      box-shadow: inset 0 0 0 1px var(--color-primary-alpha-500);
+    }
   }
   &:empty { display: none; }
 }

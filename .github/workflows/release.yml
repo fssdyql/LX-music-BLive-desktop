@@ -5,7 +5,7 @@ on:
     branches:
       - master
     paths:
-      - 'publish/RELEASE-v0.3.0.md'
+      - 'publish/RELEASE-v0.3.1.md'
 
 permissions:
   contents: write
@@ -15,7 +15,7 @@ env:
 
 jobs:
   Windows:
-    if: startsWith(github.event.head_commit.message, '发布 BLive v0.3.0：')
+    if: startsWith(github.event.head_commit.message, '发布 BLive v0.3.1：')
     name: Windows
     runs-on: windows-latest
     steps:
