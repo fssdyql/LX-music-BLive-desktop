@@ -1,5 +1,5 @@
 import { beginTrackChange, isEmpty, pausing, setPause, setPlay, setResource, setStop } from '@renderer/plugins/player'
-import { isPlay, playedList, playInfo, playMusicInfo, tempPlayList, musicInfo as _musicInfo } from '@renderer/store/player/state'
+import { audioSizeUnverified, isPlay, playedList, playInfo, playMusicInfo, tempPlayList, musicInfo as _musicInfo } from '@renderer/store/player/state'
 import {
   getList,
   clearPlayedList,
@@ -22,6 +22,8 @@ import { loveList } from '@renderer/store/list/state'
 import { addDislikeInfo } from '@renderer/core/dislikeList'
 import { getBliveNextPlayInfo } from '@renderer/store/blive'
 import { isBliveMFMusic } from '@renderer/core/music/blivemf'
+import { beginListen, cancelListen } from '../sourceTester/engine'
+import { protectedMode } from '../sourceTester/policy'
 import { sendBliveMfAction } from '@renderer/utils/ipc'
 // import { checkMusicFileAvailable } from '@renderer/utils/music'
 
@@ -105,15 +107,23 @@ const getMusicPlayUrl = async(musicInfo: LX.Music.MusicInfo | LX.Download.ListIt
   let toggleMusicInfo = ('progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo).meta.toggleMusicInfo
   // 🌟 禁用失败换源：取链失败后不再自动切换到其他平台，仅在同一平台内重试
   const allowToggleSource = !appSetting['player.disableToggleSourceOnError']
+  const onResolved = (_song: LX.Music.MusicInfoOnline, _quality: LX.Quality, unverified?: boolean) => {
+    if (!diffCurrentMusicInfo(musicInfo)) audioSizeUnverified.value = !!unverified
+  }
+  audioSizeUnverified.value = false
 
   return (toggleMusicInfo ? getMusicUrl({
+    onResolved,
     musicInfo: toggleMusicInfo,
     isRefresh,
+    playback: true,
     allowToggleSource: false,
   }) : Promise.reject(new Error('not found'))).catch(async() => {
     return getMusicUrl({
       musicInfo,
       isRefresh,
+      onResolved,
+      playback: true,
       allowToggleSource,
       onToggleSource(mInfo) {
         if (diffCurrentMusicInfo(musicInfo)) return
@@ -133,7 +143,7 @@ const getMusicPlayUrl = async(musicInfo: LX.Music.MusicInfo | LX.Download.ListIt
 
     if (err.message == requestMsg.tooManyRequests) return delayRetry(musicInfo, isRefresh)
 
-    if (!isRetryed) return getMusicPlayUrl(musicInfo, isRefresh, true)
+    if (!isRetryed && (!protectedMode() || 'progress' in musicInfo || musicInfo.source == 'local')) return getMusicPlayUrl(musicInfo, isRefresh, true)
 
     throw err
   })
@@ -224,15 +234,31 @@ const handlePlay = () => {
 
   if (appSetting['player.togglePlayMethod'] == 'random' && !playMusicInfo.isTempPlay) addPlayedList({ ...(playMusicInfo as LX.Player.PlayMusicInfo) })
 
+  const observe = beginListen(musicInfo)
   setMusicUrl(musicInfo)
 
-  void getPicPath({ musicInfo, listId: playMusicInfo.listId }).then((url: string) => {
+  const picture = getPicPath({ musicInfo, listId: playMusicInfo.listId })
+  if (observe) {
+    void picture.then(url => {
+      if (!url) {
+        observe(false)
+        return
+      }
+      const image = new Image()
+      image.onload = () => { observe(true) }
+      image.onerror = () => { observe(false) }
+      image.src = url
+    }).catch(() => { observe(false) })
+  }
+  void picture.then((url: string) => {
     if (musicInfo.id != playMusicInfo.musicInfo?.id || url == _musicInfo.pic) return
     setMusicInfo({ pic: url })
     window.app_event.picUpdated()
   }).catch(_ => _)
 
-  void getLyricInfo({ musicInfo }).then((lyricInfo) => {
+  const lyrics = getLyricInfo({ musicInfo })
+  if (observe) void lyrics.then(info => { observe(!!info.lyric?.trim()) }, () => { observe(false) })
+  void lyrics.then((lyricInfo) => {
     if (musicInfo.id != playMusicInfo.musicInfo?.id) return
     setMusicInfo({
       lrc: lyricInfo.lyric,
@@ -658,6 +684,7 @@ export const pause = () => {
  * 停止播放
  */
 export const stop = () => {
+  cancelListen()
   setStop()
   setTimeout(() => {
     window.app_event.stop()

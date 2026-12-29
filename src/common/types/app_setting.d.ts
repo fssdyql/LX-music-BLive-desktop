@@ -47,6 +47,18 @@ declare global {
        * 🌟 启用的自定义源（插件）id 列表（JSON 数组字符串，可多选）
        */
       'common.apiSources': string
+      'common.sourceTester': boolean
+      'tester.orders': string
+      'tester.groups': string
+      'tester.serial': boolean
+      'tester.listen': boolean
+      'tester.full': boolean
+      'tester.dedupe': boolean
+      'tester.rejectPartial': boolean
+      'tester.rejectLower': boolean
+      'tester.rejectRoute': boolean
+      'tester.priority': 'speed' | 'quality' | 'stable'
+      'player.strictAudioSize': boolean
 
       /**
        * 显示的字体

@@ -96,7 +96,9 @@ export const clearRequestTimeout = (requestKey: string) => {
 }
 
 // 🌟 按启用列表同步实例：多余的关闭，新增的加载
+let syncVersion = 0
 export const loadApis = async(apiIds: string[]) => {
+  const version = ++syncVersion
   const apiList = getUserApis()
   const targetIds = apiIds.filter(id => apiList.some(a => a.id == id))
   // 已加载的实例不会重新上报初始化状态，先重发缓存状态，
@@ -107,6 +109,7 @@ export const loadApis = async(apiIds: string[]) => {
     if (status) sendStatusChange(status)
   }
   for (const id of [...loadedApis.keys()]) {
+    if (syncVersion != version) return
     if (targetIds.includes(id)) continue
     loadedApis.delete(id)
     apiStatuses.delete(id)
@@ -115,12 +118,21 @@ export const loadApis = async(apiIds: string[]) => {
     })
   }
   for (const id of targetIds) {
+    if (syncVersion != version) return
     if (loadedApis.has(id)) continue
-    const targetApi = apiList.find(api => api.id == id)
+    const targetApi = getUserApis().find(api => api.id == id)
     if (!targetApi) continue
     loadedApis.set(id, targetApi)
-    console.log('load api', targetApi.name)
-    await createWindow(targetApi)
+    if (!global.lx.appSetting['common.sourceTester']) console.log('load api', targetApi.name)
+    try {
+      await createWindow(targetApi)
+    } catch (err) {
+      loadedApis.delete(id)
+      if (!global.lx.appSetting['common.sourceTester']) throw err
+      const status = { status: false, apiInfo: targetApi, message: 'init failed' }
+      apiStatuses.set(id, status)
+      sendStatusChange(status)
+    }
   }
 }
 
@@ -139,10 +151,10 @@ export const unloadAllApis = async() => {
   await closeAllWindows()
 }
 
-export const cancelRequest = (requestKey: string) => {
+export const cancelRequest = (requestKey: string, reason = 'Cancel request') => {
   if (!requestQueue.has(requestKey)) return
   const request = requestQueue.get(requestKey)
-  request[1](new Error('Cancel request'))
+  request[1](new Error(reason))
   requestQueue.delete(requestKey)
   clearRequestTimeout(requestKey)
 }
@@ -162,7 +174,7 @@ export const request = async({ requestKey, apiId, data }: LX.UserApi.UserApiRequ
   }
 
   timeouts.set(requestKey, setTimeout(() => {
-    cancelRequest(requestKey)
+    cancelRequest(requestKey, global.lx.appSetting['common.sourceTester'] ? 'request timeout' : 'Cancel request')
   }, 20000))
 
   requestQueue.set(requestKey, [resolve, reject, data])

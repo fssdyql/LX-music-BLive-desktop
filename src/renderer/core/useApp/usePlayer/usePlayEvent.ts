@@ -1,9 +1,9 @@
 import { onBeforeUnmount } from '@common/utils/vueTools'
 import { useI18n } from '@renderer/plugins/i18n'
-import { musicInfo, playMusicInfo } from '@renderer/store/player/state'
+import { audioSizeUnverified, musicInfo, playMusicInfo } from '@renderer/store/player/state'
 import { setStop, isEmpty } from '@renderer/plugins/player'
 import { playNext, setMusicUrl } from '@renderer/core/player'
-import { setAllStatus } from '@renderer/store/player/action'
+import { setAllStatus, setStatusText } from '@renderer/store/player/action'
 import { appSetting } from '@renderer/store/setting'
 
 export default () => {
@@ -69,6 +69,7 @@ export default () => {
 
   const handlePlaying = () => {
     setAllStatus('')
+    if (appSetting['player.strictAudioSize'] && audioSizeUnverified.value) setStatusText(t('tester__reason_unverified'))
     clearLoadingTimeout()
   }
 

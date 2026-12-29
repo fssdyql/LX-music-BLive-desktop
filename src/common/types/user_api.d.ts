@@ -21,11 +21,47 @@ declare namespace LX {
       allowShowUpdateAlert: boolean
       author?: string
       homepage?: string
+      donate?: string
+      descriptionFull?: string
       version?: string
       sources?: UserApiSources
     }
 
     type UserApiInfo = Omit<UserApiInfoFull, 'script'>
+
+    type TestReason = 'lower' | 'route' | 'other' | 'partial' | 'unverified' | 'invalid' | 'timeout' | 'noLink' | 'rate'
+    interface TestRecord {
+      recordId: string
+      apiId: string
+      source: LX.OnlineSource
+      songId: string
+      at: number
+      mode: 'quick' | 'listen'
+      quality: LX.Quality
+      observed?: LX.Quality
+      status: 'green' | 'yellow' | 'red'
+      reasons: TestReason[]
+      latency: number
+      bytes?: number
+      depth: 'none' | 'prefix' | 'size' | 'full'
+      linked: boolean
+      sharedBy?: string
+    }
+
+    interface TestPreview {
+      token: string
+      added: number
+      matched: number
+      records: number
+      old: boolean
+      conflicts: number
+    }
+
+    type TestCommand =
+      | { action: 'list' | 'clear' }
+      | { action: 'append', records: TestRecord[] }
+      | { action: 'export' | 'preview', path: string }
+      | { action: 'restore' | 'discard', token: string }
 
     interface UserApiStatus {
       status: boolean

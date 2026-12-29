@@ -138,10 +138,9 @@ export const createWindow = async(userApi: LX.UserApi.UserApiInfo) => {
   // console.log(html.replace('</body>', `<script>${userApi.script}</script></body>`))
   // const randomNum = Math.random().toString().substring(2, 10)
   await browserWindow.loadURL('data:text/html;charset=UTF-8,' + encodeURIComponent(html))
-
-  browserWindow.on('ready-to-show', async() => {
-    sendEvent(userApi.id, USER_API_RENDERER_EVENT_NAME.initEnv, { ...userApi, script: await getScript(userApi.id), proxy: getProxy() })
-  })
+  // 隐藏窗口的 ready-to-show 可能早于 loadURL 完成；只把原脚本交给当前实例一次。
+  const script = await getScript(userApi.id)
+  if (windows.get(userApi.id) === browserWindow) sendEvent(userApi.id, USER_API_RENDERER_EVENT_NAME.initEnv, { ...userApi, script, proxy: getProxy() })
 }
 
 export const closeWindow = async(id: string) => {

@@ -5,7 +5,12 @@ import { openUrl } from '@common/utils/electron'
 import { qualityList, userApi } from '@renderer/store'
 import { appSetting, updateSetting } from '@renderer/store/setting'
 import { dialog } from '@renderer/plugins/Dialog'
-import { parseApiSources, setUserApis } from '@renderer/core/apiSource'
+import { parseApiSources, runtimeIds, setUserApis } from '@renderer/core/apiSource'
+import { advanced, listenEnabled, enabled, pruneSettings } from '@renderer/core/sourceTester/policy'
+import { forgetRecords, flushRecords } from '@renderer/core/sourceTester/records'
+import { invalidateTester, stopQuick } from '@renderer/core/sourceTester/engine'
+import { ipcRenderer } from 'electron'
+import { clearPrepared } from '@renderer/core/music/online'
 import { QUALITYS } from '@common/constants'
 
 const sendUserApiRequest: typeof sendUserApiRequestRemote = async(data) => {
@@ -62,7 +67,7 @@ const buildInstanceApis = (apiId: string, sources: LX.UserApi.UserApiSources) =>
                 // console.log(res)
                 return { type, url: res.data.url }
               }).catch(async err => {
-                console.log(err.message)
+                if (!advanced()) console.log(err.message)
                 return Promise.reject(err)
               }),
             }
@@ -91,7 +96,7 @@ const buildInstanceApis = (apiId: string, sources: LX.UserApi.UserApiSources) =>
                 // console.log(res)
                 return res.data
               }).catch(async err => {
-                console.log(err.message)
+                if (!advanced()) console.log(err.message)
                 return Promise.reject(err)
               }),
             }
@@ -120,7 +125,7 @@ const buildInstanceApis = (apiId: string, sources: LX.UserApi.UserApiSources) =>
                 // console.log(res)
                 return res.data
               }).catch(async err => {
-                console.log(err.message)
+                if (!advanced()) console.log(err.message)
                 return Promise.reject(err)
               }),
             }
@@ -137,14 +142,16 @@ const buildInstanceApis = (apiId: string, sources: LX.UserApi.UserApiSources) =>
 
 // 🌟 汇总所有启用实例的状态：任一成功即可用，音质列表取并集
 const updateAggregateState = () => {
-  const ids = parseApiSources()
+  const ids = runtimeIds()
   const instances = ids.map(id => userApi.instances[id]).filter(instance => instance != null)
   userApi.status = instances.some(instance => instance.status)
   const union: LX.QualityList = {}
-  for (const instance of instances) {
-    if (!instance.status) continue
+  for (const id of ids) {
+    const instance = userApi.instances[id]
+    if (!instance?.status) continue
     for (const [source, qualitys] of Object.entries(instance.qualitys) as Array<[LX.Source, LX.Quality[] | undefined]>) {
       if (!qualitys?.length) continue
+      if (advanced() && (!instance.apis[source]?.getMusicUrl || (!listenEnabled() && !enabled(id, source)))) continue
       const exist = new Set([...(union[source] ?? []), ...qualitys])
       // 🌟 hires/flac24bit 互为别名：插件声明其中一种时两种命名都可用，
       // 使歌曲元数据（解析器产出 flac24bit，部分源产出 hires）都能匹配上音质列表
@@ -183,7 +190,7 @@ export default () => {
         instance.apis = apis
         instance.qualitys = qualitys
       }
-    } else if (message) {
+    } else if (message && !advanced()) {
       void dialog({
         message: `${t('user_api__init_failed_alert', { name: apiInfo.name })}\n${message}`,
         selection: true,
@@ -217,24 +224,78 @@ export default () => {
     }
   })
 
+  let started = false
+  let initTimeout: ReturnType<typeof setTimeout> | undefined
+  watch(() => [appSetting['player.strictAudioSize'], appSetting['common.sourcePlayMode'], appSetting['cookie.playWithAccount'],
+    appSetting['cookie.kw'], appSetting['cookie.kg'], appSetting['cookie.tx'], appSetting['cookie.wy'], appSetting['cookie.mg'],
+    appSetting['player.disableToggleSourceOnError'], appSetting['player.playQuality'], userApi.instances], clearPrepared)
+  const syncHost = async() => {
+    clearTimeout(initTimeout)
+    if (advanced()) {
+      initTimeout = setTimeout(() => {
+        for (const instance of Object.values(userApi.instances)) {
+          if (instance.message == 'initing') instance.message = 'timeout'
+        }
+        updateAggregateState()
+      }, 20000)
+    }
+    await setUserApis(runtimeIds())
+    if (advanced()) updateAggregateState()
+  }
+  watch(() => userApi.list.map(api => api.id), (ids, prev) => {
+    if (!started) return
+    const removed = new Set(prev.filter(id => !ids.includes(id)))
+    if (removed.size) {
+      pruneSettings()
+      forgetRecords(removed)
+    }
+    if (advanced()) {
+      invalidateTester()
+      void syncHost()
+    }
+  })
+  watch([advanced, () => appSetting['common.apiSources']], ([active], [wasActive]) => {
+    if (!started || (active && wasActive)) return
+    invalidateTester()
+    void syncHost()
+  })
+  watch(() => [appSetting['tester.orders'], appSetting['tester.groups'], appSetting['tester.serial'], appSetting['tester.listen'], appSetting['tester.dedupe'], appSetting['tester.full']], () => {
+    if (!started || !advanced()) return
+    clearPrepared()
+    invalidateTester()
+    updateAggregateState()
+  })
+  const dispose = () => {
+    clearTimeout(initTimeout)
+    invalidateTester()
+    void flushRecords()
+  }
+  ipcRenderer.on('lx_test_stop', stopQuick)
+  window.addEventListener('beforeunload', dispose)
   onBeforeUnmount(() => {
+    dispose()
+    ipcRenderer.off('lx_test_stop', stopQuick)
+    window.removeEventListener('beforeunload', dispose)
     rUserApiStatus()
     rUserApiShowUpdateAlert()
   })
 
   return async() => {
-    // 🌟 迁移：旧版单选设置（common.apiSource）→ 多选列表（common.apiSources）
     let ids = parseApiSources()
     if (!ids.length && /^user_api/.test(appSetting['common.apiSource'])) {
       ids = [appSetting['common.apiSource']]
       updateSetting({ 'common.apiSources': JSON.stringify(ids) })
     }
-    await setUserApis(ids)
-    void getUserApiList().then(list => {
-      // console.log(list)
-      userApi.list = list
-    }).catch(err => {
-      console.log(err)
-    })
+    if (advanced()) {
+      userApi.list = await getUserApiList()
+      pruneSettings()
+      await syncHost()
+    } else {
+      await setUserApis(ids)
+      void getUserApiList().then(list => {
+        userApi.list = list
+      }).catch(console.error)
+    }
+    started = true
   }
 }

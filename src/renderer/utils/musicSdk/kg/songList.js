@@ -1,8 +1,8 @@
 import { httpFetch } from '../../request'
-import { decodeName, formatPlayTime, sizeFormate, dateFormat, formatPlayCount } from '../../index'
+import { decodeName, formatPlayTime, dateFormat, formatPlayCount } from '../../index'
 import infSign from '@renderer/utils/musicSdk/kg/vendors/infSign.min'
 import { signatureParams } from './util'
-import { enrichQualityList } from './quality_detail'
+import { enrichQualityList, getAudioQualities, getFileQualities } from './quality_detail'
 
 const handleSignature = (id, page, limit) => new Promise((resolve, reject) => {
   infSign({ appid: 1058, type: 0, module: 'playlist', page, pagesize: limit, specialid: id }, null, {
@@ -15,6 +15,7 @@ const handleSignature = (id, page, limit) => new Promise((resolve, reject) => {
 })
 
 export default {
+  request: (...args) => httpFetch(...args),
   _requestObj_tags: null,
   _requestObj_listInfo: null,
   _requestObj_list: null,
@@ -55,7 +56,7 @@ export default {
   },
   // 🌟 通过 specialid 换取 global_specialid（接口一：kg 移动端歌单信息接口）
   async getGlobalSpecialId(specialId) {
-    const { body } = await httpFetch(`http://mobilecdnbj.kugou.com/api/v5/special/info?specialid=${specialId}`, {
+    const { body } = await this.request(`http://mobilecdnbj.kugou.com/api/v5/special/info?specialid=${specialId}`, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Linux; Android 10; HLK-AL00) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.5112.102 Mobile Safari/537.36 EdgA/104.0.1293.70',
       },
@@ -66,7 +67,7 @@ export default {
   },
   // 🌟 通过 specialid 换取 global_specialid（接口二：m.kugou.com 歌单页 JSON 接口）
   async getGlobalSpecialId2(specialId) {
-    const { body } = await httpFetch(`https://m.kugou.com/plist/list/${specialId}/?json=true`, {
+    const { body } = await this.request(`https://m.kugou.com/plist/list/${specialId}/?json=true`, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Linux; Android 10; HLK-AL00) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.5112.102 Mobile Safari/537.36 EdgA/104.0.1293.70',
       },
@@ -89,7 +90,7 @@ export default {
     if (++retry > 2) throw new Error('failed')
     // console.log(id)
     const params = `specialid=0&need_sort=1&module=CloudMusic&clientver=11409&pagesize=${limit}&global_collection_id=${id}&userid=0&page=${page}&type=1&area_code=1&appid=1005`
-    return httpFetch(`http://pubsongscdn.tx.kugou.com/v2/get_other_list_file?${params}&signature=${signatureParams(params)}`).promise.then(({ body }) => {
+    return this.request(`http://pubsongscdn.tx.kugou.com/v2/get_other_list_file?${params}&signature=${signatureParams(params)}`).promise.then(({ body }) => {
       if (body.data?.info == null) return this.getSongListDetailByGlobalSpecialId(id, page, limit, retry)
       return body.data.info
     })
@@ -179,7 +180,7 @@ export default {
   getSongList(sortId, tagId, page, tryNum = 0) {
     if (this._requestObj_list) this._requestObj_list.cancelHttp()
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
-    this._requestObj_list = httpFetch(
+    this._requestObj_list = this.request(
       this.getSongListUrl(sortId, tagId, page),
     )
     return this._requestObj_list.promise.then(({ body }) => {
@@ -234,7 +235,7 @@ export default {
     if (retryNum > 2) throw new Error('try max num')
     let result
     try {
-      result = await httpFetch(url, options).promise
+      result = await this.request(url, options).promise
     } catch (err) {
       console.log(err)
       return this.createHttp(url, options, ++retryNum)
@@ -724,40 +725,12 @@ export default {
   filterData(rawList) {
     // console.log(rawList)
     return rawList.map(item => {
-      const types = []
-      const _types = {}
-      if (item.filesize !== 0) {
-        let size = sizeFormate(item.filesize)
-        types.push({ type: '128k', size, hash: item.hash })
-        _types['128k'] = {
-          size,
-          hash: item.hash,
-        }
-      }
-      if (item.filesize_320 !== 0) {
-        let size = sizeFormate(item.filesize_320)
-        types.push({ type: '320k', size, hash: item.hash_320 })
-        _types['320k'] = {
-          size,
-          hash: item.hash_320,
-        }
-      }
-      if (item.filesize_ape !== 0) {
-        let size = sizeFormate(item.filesize_ape)
-        types.push({ type: 'ape', size, hash: item.hash_ape })
-        _types.ape = {
-          size,
-          hash: item.hash_ape,
-        }
-      }
-      if (item.filesize_flac !== 0) {
-        let size = sizeFormate(item.filesize_flac)
-        types.push({ type: 'flac', size, hash: item.hash_flac })
-        _types.flac = {
-          size,
-          hash: item.hash_flac,
-        }
-      }
+      const { types, _types } = getFileQualities([
+        ['128k', item.filesize, item.hash],
+        ['320k', item.filesize_320, item.hash_320],
+        ['ape', item.filesize_ape, item.hash_ape],
+        ['flac', item.filesize_flac, item.hash_flac],
+      ])
       return {
         singer: decodeName(item.singername),
         name: decodeName(item.songname),
@@ -848,40 +821,7 @@ export default {
       if (!item) return
       if (ids.has(item.audio_info.audio_id)) return
       ids.add(item.audio_info.audio_id)
-      const types = []
-      const _types = {}
-      if (item.audio_info.filesize !== '0') {
-        let size = sizeFormate(parseInt(item.audio_info.filesize))
-        types.push({ type: '128k', size, hash: item.audio_info.hash })
-        _types['128k'] = {
-          size,
-          hash: item.audio_info.hash,
-        }
-      }
-      if (item.audio_info.filesize_320 !== '0') {
-        let size = sizeFormate(parseInt(item.audio_info.filesize_320))
-        types.push({ type: '320k', size, hash: item.audio_info.hash_320 })
-        _types['320k'] = {
-          size,
-          hash: item.audio_info.hash_320,
-        }
-      }
-      if (item.audio_info.filesize_flac !== '0') {
-        let size = sizeFormate(parseInt(item.audio_info.filesize_flac))
-        types.push({ type: 'flac', size, hash: item.audio_info.hash_flac })
-        _types.flac = {
-          size,
-          hash: item.audio_info.hash_flac,
-        }
-      }
-      if (item.audio_info.filesize_high !== '0') {
-        let size = sizeFormate(parseInt(item.audio_info.filesize_high))
-        types.push({ type: 'flac24bit', size, hash: item.audio_info.hash_high })
-        _types.flac24bit = {
-          size,
-          hash: item.audio_info.hash_high,
-        }
-      }
+      const { types, _types } = getAudioQualities(item.audio_info)
       list.push({
         singer: decodeName(item.author_name),
         name: decodeName(item.songname),

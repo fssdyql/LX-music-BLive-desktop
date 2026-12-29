@@ -12,6 +12,7 @@ import { markRaw, toRaw } from '@common/utils/vueTools'
 import { getMusicUrl as getOnlineMusicUrl, getPicUrl as getOnlinePicUrl, getLyricInfo as getOnlineLyricInfo } from '@renderer/core/music/online'
 import { isBliveMFMusic, getMusicUrl as getMFMusicUrl, getMusicUrlInfo as getMFMusicUrlInfo, getPicUrl as getMFPicUrl, getLyricInfo as getMFLyricInfo } from '@renderer/core/music/blivemf'
 import { appSetting } from '../setting'
+import { protectedMode } from '@renderer/core/sourceTester/policy'
 import { qualityList } from '..'
 import { proxyCallback } from '@renderer/worker/utils'
 import { arrPush, arrUnshift, joinPath } from '@renderer/utils'
@@ -238,46 +239,43 @@ const getMFUrl = async(downloadInfo: LX.Download.ListItem): Promise<string> => {
   return result.url
 }
 
-const getUrl = async(downloadInfo: LX.Download.ListItem, isRefresh: boolean = false) => {
-  if (isBliveMFMusic(downloadInfo.metadata.musicInfo)) return getMFUrl(downloadInfo).catch(() => '')
-  let toggleMusicInfo = downloadInfo.metadata.musicInfo.meta.toggleMusicInfo
+const getUrl = async(downloadInfo: LX.Download.ListItem, isRefresh = false) => {
+  const { metadata } = downloadInfo
+  if (isBliveMFMusic(metadata.musicInfo)) return getMFUrl(downloadInfo).catch(() => '')
+  const { toggleMusicInfo } = metadata.musicInfo.meta
+  const onResolved = (song: LX.Music.MusicInfoOnline, quality: LX.Quality) => {
+    if (appSetting['player.strictAudioSize']) metadata.audioCheck = { id: song.id, quality, sizes: song.meta._qualitys ?? {} }
+    else delete metadata.audioCheck
+  }
+  const options = { isRefresh, quality: metadata.quality as LX.Quality, onResolved }
   return (toggleMusicInfo ? getMusicUrl({
-    musicInfo: toggleMusicInfo,
-    isRefresh,
-    quality: downloadInfo.metadata.quality as LX.Quality,
-    allowToggleSource: false,
+    ...options, musicInfo: toggleMusicInfo, allowToggleSource: false,
   }) : Promise.reject(new Error('not found'))).catch(async() => {
     return getMusicUrl({
-      musicInfo: downloadInfo.metadata.musicInfo,
-      isRefresh: false,
-      quality: downloadInfo.metadata.quality as LX.Quality,
-      allowToggleSource: appSetting['download.isUseOtherSource'],
+      ...options, musicInfo: metadata.musicInfo, allowToggleSource: appSetting['download.isUseOtherSource'],
     })
   }).catch(() => '')
 }
 const handleRefreshUrl = (downloadInfo: LX.Download.ListItem) => {
   setStatusText(downloadInfo, window.i18n.t('download_status_error_refresh_url'))
-  let toggleMusicInfo = downloadInfo.metadata.musicInfo.meta.toggleMusicInfo
-  ;(isBliveMFMusic(downloadInfo.metadata.musicInfo)
-    ? getMFUrl(downloadInfo)
-    : (toggleMusicInfo ? getMusicUrl({
-        musicInfo: toggleMusicInfo,
-        isRefresh: true,
-        quality: downloadInfo.metadata.quality as LX.Quality,
-        allowToggleSource: false,
-      }) : Promise.reject(new Error('not found'))).catch(async() => {
-        return getMusicUrl({
-          musicInfo: downloadInfo.metadata.musicInfo,
-          isRefresh: true,
-          quality: downloadInfo.metadata.quality as LX.Quality,
-          allowToggleSource: appSetting['download.isUseOtherSource'],
-        })
-      }))
-    .catch(() => '')
-    .then(url => {
-    // commit('setStatusText', { downloadInfo, text: '链接刷新成功' })
+  const previous = downloadInfo.metadata.audioCheck
+  void getUrl(downloadInfo, true)
+    .then(async url => {
+      if (downloadInfo.status != DOWNLOAD_STATUS.RUN) return
+      if (!url) {
+        handleError(downloadInfo, window.i18n.t('download_status_error_url_failed'))
+        return
+      }
+      const check = downloadInfo.metadata.audioCheck
+      if (!!previous != !!check || (check && (check.id != previous?.id || check.quality != previous.quality))) {
+        await window.lx.worker.download.pauseTask(downloadInfo.id)
+        downloadInfo.downloaded = 0
+        downloadInfo.metadata.url = null
+        if (downloadInfo.status == DOWNLOAD_STATUS.RUN) await handleStartTask(downloadInfo)
+        return
+      }
       setUrl(downloadInfo, url)
-      void window.lx.worker.download.updateUrl(downloadInfo.id, url)
+      await window.lx.worker.download.updateUrl(downloadInfo.id, url, check ? toRaw(check) : undefined)
     })
     .catch(err => {
       console.log(err)
@@ -292,15 +290,20 @@ const handleError = (downloadInfo: LX.Download.ListItem, message?: string) => {
 }
 
 const handleStartTask = async(downloadInfo: LX.Download.ListItem) => {
-  if (!downloadInfo.metadata.url) {
+  const { metadata } = downloadInfo
+  const previous = metadata.audioCheck
+  if (!metadata.url || (!isBliveMFMusic(metadata.musicInfo) && (protectedMode() || previous))) {
     setStatusText(downloadInfo, window.i18n.t('download_status_url_getting'))
-    const url = await getUrl(downloadInfo)
+    const url = await getUrl(downloadInfo, !!metadata.url)
+    if (downloadInfo.status != DOWNLOAD_STATUS.RUN) return
     if (!url) {
       handleError(downloadInfo, window.i18n.t('download_status_error_url_failed'))
       return
     }
+    if (previous?.id != metadata.audioCheck?.id || previous?.quality != metadata.audioCheck?.quality) {
+      downloadInfo.downloaded = downloadInfo.progress = downloadInfo.total = 0
+    }
     setUrl(downloadInfo, url)
-    if (downloadInfo.status != DOWNLOAD_STATUS.RUN) return
   }
 
   const savePath = buildSavePath(downloadInfo)
@@ -321,7 +324,9 @@ const handleStartTask = async(downloadInfo: LX.Download.ListItem) => {
         downloadLyric(downloadInfo)
         void window.lx.worker.download.removeTask(downloadInfo.id)
         runingTask.delete(downloadInfo.id)
-        setStatus(downloadInfo, DOWNLOAD_STATUS.COMPLETED)
+        setStatus(downloadInfo, DOWNLOAD_STATUS.COMPLETED, event.unverified
+          ? `${window.i18n.t('download___status_completed')} · ${window.i18n.t('tester__reason_unverified')}`
+          : undefined)
         void checkStartTask()
         break
       case 'refreshUrl':

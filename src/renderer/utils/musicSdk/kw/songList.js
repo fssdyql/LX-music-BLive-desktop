@@ -4,6 +4,7 @@ import { formatSinger, objStr2JSON, getArtists } from './util'
 import album from './album'
 
 export default {
+  request: (...args) => httpFetch(...args),
   _requestObj_tags: null,
   _requestObj_hotTags: null,
   _requestObj_list: null,
@@ -96,7 +97,7 @@ export default {
     } else {
       id = null
     }
-    this._requestObj_list = httpFetch(this.getListUrl({ sortId, id, type, page }))
+    this._requestObj_list = this.request(this.getListUrl({ sortId, id, type, page }))
     return this._requestObj_list.promise.then(({ body }) => {
       if (!id || type == '10000') {
         if (body.code !== this.successCode) return this.getList(sortId, tagId, page, ++tryNum)
@@ -171,7 +172,7 @@ export default {
   getListDetailDigest8(id, page, tryNum = 0) {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
 
-    const requestObj = httpFetch(this.getListDetailUrl(id, page))
+    const requestObj = this.request(this.getListDetailUrl(id, page))
     return requestObj.promise.then(({ body }) => {
       if (body.result !== 'ok') return this.getListDetail(id, page, ++tryNum)
       return {
@@ -192,7 +193,7 @@ export default {
   },
   getListDetailDigest5Info(id, tryNum = 0) {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
-    const requestObj = httpFetch(`http://qukudata.kuwo.cn/q.k?op=query&cont=ninfo&node=${id}&pn=0&rn=1&fmt=json&src=mbox&level=2`)
+    const requestObj = this.request(`http://qukudata.kuwo.cn/q.k?op=query&cont=ninfo&node=${id}&pn=0&rn=1&fmt=json&src=mbox&level=2`)
     return requestObj.promise.then(({ statusCode, body }) => {
       if (statusCode != 200 || !body.child) return this.getListDetail(id, ++tryNum)
       // console.log(body)
@@ -201,7 +202,7 @@ export default {
   },
   getListDetailDigest5Music(id, page, tryNum = 0) {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
-    const requestObj = httpFetch(`http://nplserver.kuwo.cn/pl.svc?op=getlistinfo&pid=${id}&pn=${page - 1}}&rn=${this.limit_song}&encode=utf-8&keyset=pl2012&identity=kuwo&pcmp4=1`)
+    const requestObj = this.request(`http://nplserver.kuwo.cn/pl.svc?op=getlistinfo&pid=${id}&pn=${page - 1}}&rn=${this.limit_song}&encode=utf-8&keyset=pl2012&identity=kuwo&pcmp4=1`)
     return requestObj.promise.then(({ body }) => {
       // console.log(body)
       if (body.result !== 'ok') return this.getListDetail(id, page, ++tryNum)

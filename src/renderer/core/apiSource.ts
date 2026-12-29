@@ -14,9 +14,11 @@ export const parseApiSources = (): string[] => {
   return ids.filter((id): id is string => typeof id == 'string' && /^user_api/.test(id))
 }
 
+export const runtimeIds = () => appSetting['common.sourceTester'] ? userApi.list.map(api => api.id) : parseApiSources()
+
 let prevIds = '\u0000'
 export const setUserApis = async(apiIds: string[]) => {
-  const key = apiIds.join(',')
+  const key = `${String(appSetting['common.sourceTester'])}:${apiIds.join(',')}`
   if (prevIds == key) return
   prevIds = key
   if (window.lx.apiInitPromise[1]) {

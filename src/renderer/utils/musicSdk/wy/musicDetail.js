@@ -1,10 +1,12 @@
 import { httpFetch } from '../../request'
 import { weapi } from './utils/crypto'
-import { formatPlayTime, sizeFormate } from '../../index'
-import { enrichQualityList } from './quality_detail'
+import { formatPlayTime } from '../../index'
+import { enrichQualityList, getSongQualities } from './quality_detail'
 // https://github.com/Binaryify/NeteaseCloudMusicApi/blob/master/module/song_detail.js
 
 export default {
+  request: (...args) => httpFetch(...args),
+  enrichQualityList: list => enrichQualityList(list),
   getSinger(singers) {
     let arr = []
     singers?.forEach(singer => {
@@ -16,55 +18,10 @@ export default {
     // console.log(songs, privileges)
     const list = []
     songs.forEach((item, index) => {
-      const types = []
-      const _types = {}
-      let size
       let privilege = privileges[index]
       if (privilege.id !== item.id) privilege = privileges.find(p => p.id === item.id)
       if (!privilege) return
-
-      // 🌟 臻品母带 / 臻品音质
-      if (privilege.maxBrLevel == 'jymaster') {
-        types.push({ type: 'master', size: null })
-        _types.master = {
-          size: null,
-        }
-      } else if (privilege.maxBrLevel == 'jyeffect') {
-        types.push({ type: 'atmos', size: null })
-        _types.atmos = {
-          size: null,
-        }
-      }
-      if (privilege.maxBrLevel == 'hires' || _types.master || _types.atmos) {
-        size = item.hr ? sizeFormate(item.hr.size) : null
-        types.push({ type: 'flac24bit', size })
-        _types.flac24bit = {
-          size,
-        }
-      }
-      switch (privilege.maxbr) {
-        case 999000:
-          size = item.sq ? sizeFormate(item.sq.size) : null
-          types.push({ type: 'flac', size })
-          _types.flac = {
-            size,
-          }
-        case 320000:
-          size = item.h ? sizeFormate(item.h.size) : null
-          types.push({ type: '320k', size })
-          _types['320k'] = {
-            size,
-          }
-        case 192000:
-        case 128000:
-          size = item.l ? sizeFormate(item.l.size) : null
-          types.push({ type: '128k', size })
-          _types['128k'] = {
-            size,
-          }
-      }
-
-      types.reverse()
+      const { types, _types } = getSongQualities(item, privilege)
 
       if (item.pc) {
         list.push({
@@ -107,7 +64,7 @@ export default {
   async getList(ids = [], retryNum = 0) {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
 
-    const requestObj = httpFetch('https://music.163.com/weapi/v3/song/detail', {
+    const requestObj = this.request('https://music.163.com/weapi/v3/song/detail', {
       method: 'post',
       headers: {
         'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
@@ -122,6 +79,6 @@ export default {
     if (statusCode != 200 || body.code !== 200) throw new Error('获取歌曲详情失败')
     // console.log(body)
     // 🌟 补全真实音质信息（hires/臻品音质/臻品母带 及文件大小）
-    return { source: 'wy', list: await enrichQualityList(this.filterList(body)) }
+    return { source: 'wy', list: await this.enrichQualityList(this.filterList(body)) }
   },
 }

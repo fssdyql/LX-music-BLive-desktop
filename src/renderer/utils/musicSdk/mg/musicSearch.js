@@ -1,5 +1,6 @@
 import { httpFetch } from '../../request'
-import { sizeFormate, formatPlayTime } from '../../index'
+import { formatPlayTime } from '../../index'
+import { getFormatQualities } from './musicInfo'
 import { toMD5, formatSingerName } from '../utils'
 
 export const createSignature = (time, str) => {
@@ -59,39 +60,8 @@ export default {
       if (!songId || !data.copyrightId || ids.has(data.copyrightId)) return
       ids.add(data.copyrightId)
 
-      const types = []
-      const _types = {}
       const formats = [data.audioFormats, data.newRateFormats, data.rateFormats].find(list => Array.isArray(list) && list.length) ?? []
-      formats.forEach(type => {
-        const bytes = Number(type?.asize || type?.isize || type?.size)
-        const size = bytes > 0 ? sizeFormate(bytes) : null
-        switch (type?.formatType) {
-          case 'PQ':
-            types.push({ type: '128k', size })
-            _types['128k'] = {
-              size,
-            }
-            break
-          case 'HQ':
-            types.push({ type: '320k', size })
-            _types['320k'] = {
-              size,
-            }
-            break
-          case 'SQ':
-            types.push({ type: 'flac', size })
-            _types.flac = {
-              size,
-            }
-            break
-          case 'ZQ24':
-            types.push({ type: 'flac24bit', size })
-            _types.flac24bit = {
-              size,
-            }
-            break
-        }
-      })
+      const { types, _types } = getFormatQualities(formats, true)
 
       let img = data.img3 || data.img2 || data.img1 || data.imgItems?.[0]?.img || null
       if (img && !/https?:/.test(img)) img = 'https://d.musicapp.migu.cn' + img

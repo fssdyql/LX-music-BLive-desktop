@@ -1,21 +1,17 @@
 declare namespace LX {
   namespace Music {
-    interface MusicQualityType { // {"type": "128k", size: "3.56M"}
-      type: LX.Quality
+    interface MusicQualitySize {
       size: string | null
+      sizeBytes?: number // 平台返回的该档原始字节数，不从显示值反推
     }
-    interface MusicQualityTypeKg { // {"type": "128k", size: "3.56M"}
+    interface MusicQualityType extends MusicQualitySize {
       type: LX.Quality
-      size: string | null
+    }
+    interface MusicQualityTypeKg extends MusicQualityType {
       hash: string
     }
-    type _MusicQualityType = Partial<Record<Quality, {
-      size: string | null
-    }>>
-    type _MusicQualityTypeKg = Partial<Record<Quality, {
-      size: string | null
-      hash: string
-    }>>
+    type _MusicQualityType = Partial<Record<Quality, MusicQualitySize>>
+    type _MusicQualityTypeKg = Partial<Record<Quality, MusicQualitySize & { hash: string }>>
 
 
     interface MusicInfoMetaBase {

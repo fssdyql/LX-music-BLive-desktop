@@ -1,4 +1,5 @@
-import { sizeFormate, formatPlayTime } from '../../index'
+import { formatPlayTime } from '../../index'
+import { getSongQualities } from './quality_detail'
 import { eapiRequest } from './utils/index'
 
 export default {
@@ -38,52 +39,7 @@ export default {
     return rawList.map(row => row?.baseInfo?.simpleSongData ?? row)
       .filter(item => item?.id && item.name && Array.isArray(item.ar))
       .map(item => {
-        const types = []
-        const _types = {}
-        let size
-
-        // 🌟 臻品母带 / 臻品音质
-        if (item.privilege?.maxBrLevel == 'jymaster') {
-          types.push({ type: 'master', size: null })
-          _types.master = {
-            size: null,
-          }
-        } else if (item.privilege?.maxBrLevel == 'jyeffect') {
-          types.push({ type: 'atmos', size: null })
-          _types.atmos = {
-            size: null,
-          }
-        }
-        if (item.privilege?.maxBrLevel == 'hires' || _types.master || _types.atmos) {
-          size = item.hr ? sizeFormate(item.hr.size) : null
-          types.push({ type: 'flac24bit', size })
-          _types.flac24bit = {
-            size,
-          }
-        }
-        switch (item.privilege?.maxbr) {
-          case 999000:
-            size = item.sq ? sizeFormate(item.sq.size) : null
-            types.push({ type: 'flac', size })
-            _types.flac = {
-              size,
-            }
-          case 320000:
-            size = item.h ? sizeFormate(item.h.size) : null
-            types.push({ type: '320k', size })
-            _types['320k'] = {
-              size,
-            }
-          case 192000:
-          case 128000:
-            size = item.l ? sizeFormate(item.l.size) : null
-            types.push({ type: '128k', size })
-            _types['128k'] = {
-              size,
-            }
-        }
-
-        types.reverse()
+        const { types, _types } = getSongQualities(item, item.privilege)
 
         return {
           singer: this.getSinger(item.ar),

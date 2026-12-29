@@ -38,6 +38,9 @@ dd
     base-checkbox(id="setting_player_disable_toggle_source" :model-value="appSetting['player.disableToggleSourceOnError']" :label="$t('setting__play_disable_toggle_source')" @update:model-value="updateSetting({'player.disableToggleSourceOnError': $event})")
     svg-icon(class="help-icon" name="help-circle-outline" :aria-label="$t('setting__play_disable_toggle_source_tip')")
   .gap-top
+    base-checkbox(id="setting_player_strict_audio_size" :model-value="appSetting['player.strictAudioSize']" :label="$t('tester__strict')" @update:model-value="updateSetting({'player.strictAudioSize': $event})")
+    svg-icon(class="help-icon" name="help-circle-outline" :aria-label="$t('tester__strict_tip')")
+  .gap-top
     base-checkbox(id="setting_player_lyric_s2t" :model-value="appSetting['player.isS2t']" :label="$t('setting__play_lyric_s2t')" @update:model-value="updateSetting({'player.isS2t': $event})")
   .gap-top
     base-checkbox(id="setting_player_lyric_play_lxlrc" :model-value="appSetting['player.isPlayLxlrc']" :label="$t('setting__play_lyric_lxlrc')" @update:model-value="updateSetting({'player.isPlayLxlrc': $event})")

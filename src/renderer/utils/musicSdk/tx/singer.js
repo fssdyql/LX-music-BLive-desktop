@@ -1,61 +1,11 @@
 import { httpFetch } from '../../request'
 
-import { formatPlayTime, sizeFormate } from '../../index'
+import { formatPlayTime } from '../../index'
+import { getFileQualities } from './quality_detail'
 import { formatSingerName } from '../utils'
 
 export const filterMusicInfoItem = item => {
-  const types = []
-  const _types = {}
-  if (item.file.size_128mp3 != 0) {
-    let size = sizeFormate(item.file.size_128mp3)
-    types.push({ type: '128k', size })
-    _types['128k'] = {
-      size,
-    }
-  }
-  if (item.file.size_320mp3 !== 0) {
-    let size = sizeFormate(item.file.size_320mp3)
-    types.push({ type: '320k', size })
-    _types['320k'] = {
-      size,
-    }
-  }
-  if (item.file.size_flac !== 0) {
-    let size = sizeFormate(item.file.size_flac)
-    types.push({ type: 'flac', size })
-    _types.flac = {
-      size,
-    }
-  }
-  if (item.file.size_hires !== 0) {
-    let size = sizeFormate(item.file.size_hires)
-    types.push({ type: 'flac24bit', size })
-    _types.flac24bit = {
-      size,
-    }
-  }
-  // 🌟 臻品音质 / 臻品音质2.0 / 臻品母带
-  if (item.file.size_new?.[1]) {
-    let size = sizeFormate(item.file.size_new[1])
-    types.push({ type: 'atmos', size })
-    _types.atmos = {
-      size,
-    }
-  }
-  if (item.file.size_new?.[2]) {
-    let size = sizeFormate(item.file.size_new[2])
-    types.push({ type: 'atmos_plus', size })
-    _types.atmos_plus = {
-      size,
-    }
-  }
-  if (item.file.size_new?.[0]) {
-    let size = sizeFormate(item.file.size_new[0])
-    types.push({ type: 'master', size })
-    _types.master = {
-      size,
-    }
-  }
+  const { types, _types } = getFileQualities(item.file, (size, type) => type == '128k' ? size != 0 : size !== 0)
 
   const albumId = item.album.id ?? ''
   const albumMid = item.album.mid ?? ''

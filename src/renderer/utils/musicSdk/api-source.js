@@ -1,4 +1,5 @@
 import apiSourceInfo from './api-source-info'
+import { validateUrl } from '@renderer/core/sourceTester/check'
 import { userApi } from '@renderer/store'
 import { appSetting } from '@renderer/store/setting'
 
@@ -89,7 +90,20 @@ const apis = source => {
   if (!sourceApis.length) throw new Error('Api is not found')
   const api = {}
   const musicUrlHandlers = sourceApis.map(a => a.getMusicUrl).filter(Boolean)
-  if (musicUrlHandlers.length) api.getMusicUrl = createRaceHandler(musicUrlHandlers)
+  if (musicUrlHandlers.length) {
+    // 旧模式仅在用户单独开启严格校验时包装候选；错误链接不能提前赢得竞速。
+    const checked = source != 'local' && appSetting['player.strictAudioSize']
+    api.getMusicUrl = createRaceHandler(checked ? musicUrlHandlers.map(handler => (song, quality) => {
+      const task = handler(song, quality)
+      return {
+        ...task,
+        promise: task.promise.then(async result => {
+          const unverified = await validateUrl(result.url, song._types ?? {}, quality)
+          return { ...result, unverified }
+        }),
+      }
+    }) : musicUrlHandlers)
+  }
   const lyricHandlers = sourceApis.map(a => a.getLyric).filter(Boolean)
   if (lyricHandlers.length) api.getLyric = createFallbackHandler(lyricHandlers)
   const picHandlers = sourceApis.map(a => a.getPic).filter(Boolean)

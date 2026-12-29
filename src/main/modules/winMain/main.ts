@@ -12,6 +12,9 @@ let browserWindow: Electron.BrowserWindow | null = null
 const winEvent = () => {
   if (!browserWindow) return
 
+  browserWindow.on('hide', () => {
+    if (browserWindow && !browserWindow.isDestroyed() && global.lx.appSetting['common.sourceTester']) mainSend(browserWindow, 'lx_test_stop')
+  })
   browserWindow.on('close', event => {
     if (global.lx.isSkipTrayQuit || !global.lx.appSetting['tray.enable']) {
       browserWindow!.setProgressBar(-1)

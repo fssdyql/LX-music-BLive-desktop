@@ -5,13 +5,14 @@
 
 import { weapi } from './utils/crypto'
 import { httpFetch } from '../../request'
-import { formatPlayTime, sizeFormate, dateFormat, formatPlayCount } from '../../index'
+import { formatPlayTime, dateFormat, formatPlayCount } from '../../index'
 import musicDetailApi from './musicDetail'
 import { eapiRequest } from './utils/index'
 import { formatSingerName } from '../utils'
-import { enrichQualityList } from './quality_detail'
+import { enrichQualityList, getSongQualities } from './quality_detail'
 
 export default {
+  request: (...args) => httpFetch(...args),
   _requestObj_tags: null,
   _requestObj_hotTags: null,
   _requestObj_list: null,
@@ -118,55 +119,10 @@ export default {
     // console.log(tracks, privileges)
     const list = []
     tracks.forEach((item, index) => {
-      const types = []
-      const _types = {}
-      let size
       let privilege = privileges[index]
       if (privilege.id !== item.id) privilege = privileges.find(p => p.id === item.id)
       if (!privilege) return
-
-      // 🌟 臻品母带 / 臻品音质
-      if (privilege.maxBrLevel == 'jymaster') {
-        types.push({ type: 'master', size: null })
-        _types.master = {
-          size: null,
-        }
-      } else if (privilege.maxBrLevel == 'jyeffect') {
-        types.push({ type: 'atmos', size: null })
-        _types.atmos = {
-          size: null,
-        }
-      }
-      if (privilege.maxBrLevel == 'hires' || _types.master || _types.atmos) {
-        size = item.hr ? sizeFormate(item.hr.size) : null
-        types.push({ type: 'flac24bit', size })
-        _types.flac24bit = {
-          size,
-        }
-      }
-      switch (privilege.maxbr) {
-        case 999000:
-          size = null
-          types.push({ type: 'flac', size })
-          _types.flac = {
-            size,
-          }
-        case 320000:
-          size = item.h ? sizeFormate(item.h.size) : null
-          types.push({ type: '320k', size })
-          _types['320k'] = {
-            size,
-          }
-        case 192000:
-        case 128000:
-          size = item.l ? sizeFormate(item.l.size) : null
-          types.push({ type: '128k', size })
-          _types['128k'] = {
-            size,
-          }
-      }
-
-      types.reverse()
+      const { types, _types } = getSongQualities(item, privilege, true)
 
       if (item.pc) {
         list.push({
@@ -210,7 +166,7 @@ export default {
   getList(sortId, tagId, page, tryNum = 0) {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
     if (this._requestObj_list) this._requestObj_list.cancelHttp()
-    this._requestObj_list = httpFetch('https://music.163.com/weapi/playlist/list', {
+    this._requestObj_list = this.request('https://music.163.com/weapi/playlist/list', {
       method: 'post',
       form: weapi({
         cat: tagId || '全部', // 全部,华语,欧美,日语,韩语,粤语,小语种,流行,摇滚,民谣,电子,舞曲,说唱,轻音乐,爵士,乡村,R&B/Soul,古典,民族,英伦,金属,朋克,蓝调,雷鬼,世界音乐,拉丁,另类/独立,New Age,古风,后摇,Bossa Nova,清晨,夜晚,学习,工作,午休,下午茶,地铁,驾车,运动,旅行,散步,酒吧,怀旧,清新,浪漫,性感,伤感,治愈,放松,孤独,感动,兴奋,快乐,安静,思念,影视原声,ACG,儿童,校园,游戏,70后,80后,90后,网络歌曲,KTV,经典,翻唱,吉他,钢琴,器乐,榜单,00后

@@ -2,6 +2,7 @@ import { rendererSend, rendererInvoke, rendererOn, rendererOff } from '@common/r
 import { HOTKEY_RENDERER_EVENT_NAME, WIN_MAIN_RENDERER_EVENT_NAME, CMMON_EVENT_NAME, BLIVE_EVENT_NAME } from '@common/ipcNames'
 import { type ProgressInfo, type UpdateDownloadedEvent, type UpdateInfo } from 'electron-updater'
 import { markRaw } from '@common/utils/vueTools'
+import { forUserApi } from '@common/utils/audioSize'
 import * as hotKeys from '@common/hotKey'
 import { APP_EVENT_NAMES, DATA_KEYS, DEFAULT_SETTING } from '@common/constants'
 
@@ -152,11 +153,11 @@ export const sendUserApiRequest = async({ requestKey, apiId, data }: LX.UserApi.
   return rendererInvoke(WIN_MAIN_RENDERER_EVENT_NAME.request_user_api, {
     requestKey,
     apiId,
-    data,
+    data: forUserApi(data),
   })
 }
 export const userApiRequestCancel = (requestKey: LX.UserApi.UserApiRequestCancelParams) => {
-  rendererSend(WIN_MAIN_RENDERER_EVENT_NAME.request_user_api_cancel, requestKey)
+  void rendererInvoke(WIN_MAIN_RENDERER_EVENT_NAME.request_user_api_cancel, requestKey).catch(() => {})
 }
 
 // export const setDesktopLyricInfo = (type, data, info) => {

@@ -3,7 +3,6 @@ import { isFullscreen, proxy, sync, windowSizeList } from '@renderer/store'
 import { appSetting } from '@renderer/store/setting'
 import { sendSyncAction, setWindowSize } from '@renderer/utils/ipc'
 import { setLanguage } from '@root/lang'
-import { parseApiSources, setUserApis } from '../apiSource'
 // import { applyTheme, getThemes } from '@renderer/store/utils'
 
 
@@ -21,11 +20,6 @@ export default () => {
     if (!id) return
     setLanguage(id)
     window.setLang(id)
-  })
-
-  // 🌟 多实例：自定义源启用列表变化时重新加载各插件实例
-  watch(() => appSetting['common.apiSources'], () => {
-    void setUserApis(parseApiSources())
   })
 
   watch(() => appSetting['common.font'], (val) => {

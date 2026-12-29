@@ -1,12 +1,14 @@
 import { httpFetch } from '../../request'
-import { decodeName, formatPlayTime, sizeFormate, dateFormat, formatPlayCount } from '../../index'
+import { decodeName, formatPlayTime, dateFormat, formatPlayCount } from '../../index'
 import { formatSingerName } from '../utils'
-import { enrichQualityList } from './quality_detail'
+import { enrichQualityList, getFileQualities } from './quality_detail'
 
 // 歌单搜索的 sum 可以很大，但接口只提供前 300 条的位置。
 const searchResultLimit = 300
 
 export default {
+  request: (...args) => httpFetch(...args),
+  enrichQualityList: list => enrichQualityList(list),
   _requestObj_tags: null,
   _requestObj_hotTags: null,
   _requestObj_list: null,
@@ -119,7 +121,7 @@ export default {
   },
 
   async getRecommendList(page) {
-    const { body } = await httpFetch(
+    const { body } = await this.request(
     `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(
       JSON.stringify({
         comm: { cv: 1602, ct: 20 },
@@ -166,7 +168,7 @@ export default {
       if (!tagId && sortId == -1) return this.getRecommendList(page)
       tagId = sortId
     }
-    this._requestObj_list = httpFetch(
+    this._requestObj_list = this.request(
       this.getListUrl(tagId, page),
     )
     // console.log(this.getListUrl(sortId, tagId, page))
@@ -246,7 +248,7 @@ export default {
   async getListDetail2(id, tryNum = 0) {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
 
-    const requestObj_listDetail = httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+    const requestObj_listDetail = this.request('https://u.y.qq.com/cgi-bin/musicu.fcg', {
       method: 'post',
       headers: {
         Origin: 'https://y.qq.com',
@@ -307,7 +309,7 @@ export default {
 
     id = await this.getListId(id)
 
-    const requestObj_listDetail = httpFetch(this.getListDetailUrl(id), {
+    const requestObj_listDetail = this.request(this.getListDetailUrl(id), {
       headers: {
         Origin: 'https://y.qq.com',
         Referer: `https://y.qq.com/n/yqq/playsquare/${id}.html`,
@@ -321,7 +323,7 @@ export default {
     const cdlist = body.cdlist[0]
     return {
       // 🌟 该老接口的 file 对象不含 size_new/size_hires 字段，需通过批量接口补全真实音质
-      list: await enrichQualityList(this.filterListDetail(cdlist.songlist)),
+      list: await this.enrichQualityList(this.filterListDetail(cdlist.songlist)),
       page: 1,
       limit: cdlist.songlist.length + 1,
       total: cdlist.songlist.length,
@@ -338,59 +340,7 @@ export default {
   filterListDetail(rawList) {
     // console.log(rawList)
     return rawList.map(item => {
-      let types = []
-      let _types = {}
-      if (item.file.size_128mp3 !== 0) {
-        let size = sizeFormate(item.file.size_128mp3)
-        types.push({ type: '128k', size })
-        _types['128k'] = {
-          size,
-        }
-      }
-      if (item.file.size_320mp3 !== 0) {
-        let size = sizeFormate(item.file.size_320mp3)
-        types.push({ type: '320k', size })
-        _types['320k'] = {
-          size,
-        }
-      }
-      if (item.file.size_flac !== 0) {
-        let size = sizeFormate(item.file.size_flac)
-        types.push({ type: 'flac', size })
-        _types.flac = {
-          size,
-        }
-      }
-      if (item.file.size_hires !== 0) {
-        let size = sizeFormate(item.file.size_hires)
-        types.push({ type: 'flac24bit', size })
-        _types.flac24bit = {
-          size,
-        }
-      }
-      // 🌟 臻品音质 / 臻品音质2.0 / 臻品母带
-      if (item.file.size_new?.[1]) {
-        let size = sizeFormate(item.file.size_new[1])
-        types.push({ type: 'atmos', size })
-        _types.atmos = {
-          size,
-        }
-      }
-      if (item.file.size_new?.[2]) {
-        let size = sizeFormate(item.file.size_new[2])
-        types.push({ type: 'atmos_plus', size })
-        _types.atmos_plus = {
-          size,
-        }
-      }
-      if (item.file.size_new?.[0]) {
-        let size = sizeFormate(item.file.size_new[0])
-        types.push({ type: 'master', size })
-        _types.master = {
-          size,
-        }
-      }
-      // types.reverse()
+      const { types, _types } = getFileQualities(item.file)
       return {
         singer: formatSingerName(item.singer, 'name'),
         artists: item.singer?.map?.(s => ({ name: s.name, id: s.mid || s.id })),

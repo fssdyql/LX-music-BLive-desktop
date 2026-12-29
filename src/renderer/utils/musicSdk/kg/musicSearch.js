@@ -1,7 +1,7 @@
 import { httpFetch } from '../../request'
-import { decodeName, formatPlayTime, sizeFormate } from '../../index'
+import { decodeName, formatPlayTime } from '../../index'
 import { formatSingerName } from '../utils'
-import { enrichQualityList } from './quality_detail'
+import { enrichQualityList, getFileQualities } from './quality_detail'
 
 
 export default {
@@ -14,40 +14,12 @@ export default {
     return searchRequest.promise.then(({ body }) => body)
   },
   filterData(rawData) {
-    const types = []
-    const _types = {}
-    if (rawData.FileSize !== 0) {
-      let size = sizeFormate(rawData.FileSize)
-      types.push({ type: '128k', size, hash: rawData.FileHash })
-      _types['128k'] = {
-        size,
-        hash: rawData.FileHash,
-      }
-    }
-    if (rawData.HQFileSize !== 0) {
-      let size = sizeFormate(rawData.HQFileSize)
-      types.push({ type: '320k', size, hash: rawData.HQFileHash })
-      _types['320k'] = {
-        size,
-        hash: rawData.HQFileHash,
-      }
-    }
-    if (rawData.SQFileSize !== 0) {
-      let size = sizeFormate(rawData.SQFileSize)
-      types.push({ type: 'flac', size, hash: rawData.SQFileHash })
-      _types.flac = {
-        size,
-        hash: rawData.SQFileHash,
-      }
-    }
-    if (rawData.ResFileSize !== 0) {
-      let size = sizeFormate(rawData.ResFileSize)
-      types.push({ type: 'flac24bit', size, hash: rawData.ResFileHash })
-      _types.flac24bit = {
-        size,
-        hash: rawData.ResFileHash,
-      }
-    }
+    const { types, _types } = getFileQualities([
+      ['128k', rawData.FileSize, rawData.FileHash],
+      ['320k', rawData.HQFileSize, rawData.HQFileHash],
+      ['flac', rawData.SQFileSize, rawData.SQFileHash],
+      ['flac24bit', rawData.ResFileSize, rawData.ResFileHash],
+    ])
     return {
       singer: decodeName(formatSingerName(rawData.Singers, 'name')),
       artists: rawData.Singers?.map?.(s => ({ name: decodeName(s.name), id: s.id ?? s.singerid })),

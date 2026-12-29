@@ -12,6 +12,9 @@ import { langS2T, toNewMusicInfo, toOldMusicInfo } from '@renderer/utils'
 import { requestMsg } from '@renderer/utils/message'
 import { apis } from '@renderer/utils/musicSdk/api-source'
 import { canUseAccountPlay, getAccountMusicUrl } from '@renderer/utils/musicSdk/account'
+import { advanced, protectedMode } from '../sourceTester/policy'
+import { resolveAdvanced, listenRequests } from '../sourceTester/engine'
+import { validateUrl } from '../sourceTester/check'
 
 // 🌟 判断该源是否不依赖自定义源即可取链（账号登录后官方接口直连）
 const isIndependentUrlSource = (source: LX.Source): boolean => {
@@ -19,15 +22,20 @@ const isIndependentUrlSource = (source: LX.Source): boolean => {
 }
 
 // 🌟 统一取链入口：已登录账号优先用官方接口，失败自动回退到自定义源/内置源
-const requestMusicUrl = async(musicInfo: LX.Music.MusicInfoOnline, quality: LX.Quality): Promise<{ url: string, type: LX.Quality }> => {
+const requestMusicUrl = async(musicInfo: LX.Music.MusicInfoOnline, quality: LX.Quality, playback = false, refresh = false): Promise<{ url: string, type: LX.Quality, unverified?: boolean }> => {
   const oldInfo = toOldMusicInfo(musicInfo)
+  if (playback && !refresh && advanced()) listenRequests(musicInfo, quality)
   if (canUseAccountPlay(musicInfo.source)) {
     try {
-      return await getAccountMusicUrl(musicInfo.source, oldInfo, quality)
+      const answer = await getAccountMusicUrl(musicInfo.source, oldInfo, quality)
+      if (!appSetting['player.strictAudioSize']) return answer
+      const unverified = await validateUrl(answer.url, musicInfo.meta._qualitys ?? {}, quality)
+      return { ...answer, unverified }
     } catch (err) {
       console.log('[account] 账号取链失败，回退到音源接口:', err)
     }
   }
+  if (advanced()) return resolveAdvanced(musicInfo, quality, playback, refresh)
   return await (musicSdk[musicInfo.source as keyof typeof musicSdk] as any).getMusicUrl(oldInfo, quality).promise
 }
 
@@ -247,7 +255,7 @@ export const getPlayQuality = (highQuality: LX.Quality, musicInfo: LX.Music.Musi
 
     let t = TRY_QUALITYS_LIST
       .slice(TRY_QUALITYS_LIST.indexOf(highQuality as TryQualityType))
-      .find(q => musicInfo.meta._qualitys[q] && list?.includes(q))
+      .find(q => musicInfo.meta._qualitys[q] && (list?.includes(q) || (advanced() && canUseAccountPlay(musicInfo.source))))
 
     if (t) type = t
   }
@@ -264,6 +272,7 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
   url: string
   musicInfo: LX.Music.MusicInfoOnline
   quality: LX.Quality
+  unverified?: boolean
   isFromCache: boolean
 }> => {
   // 🌟 候选源中存在不依赖自定义源的源时，不强制要求自定义源初始化成功
@@ -285,7 +294,7 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
   }
   if (!musicInfo || !itemQuality) throw new Error(window.i18n.t('toggle_source_failed'))
 
-  const cachedUrl = await getStoreMusicUrl(musicInfo, itemQuality)
+  const cachedUrl = protectedMode() ? '' : await getStoreMusicUrl(musicInfo, itemQuality)
   if (cachedUrl && !isRefresh) return { url: cachedUrl, musicInfo, quality: itemQuality, isFromCache: true }
 
   // 🌟 账号优先取链（失败自动回退音源接口）
@@ -297,8 +306,8 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
   }
   // retryedSource.includes(musicInfo.source)
   // eslint-disable-next-line @typescript-eslint/promise-function-async
-  return reqPromise.then(({ url, type }: { url: string, type: LX.Quality }) => {
-    return { musicInfo, url, quality: type, isFromCache: false }
+  return reqPromise.then(({ url, type, unverified }) => {
+    return { musicInfo, url, quality: type, isFromCache: false, unverified }
     // eslint-disable-next-line @typescript-eslint/promise-function-async
   }).catch((err: any) => {
     if (err.message == requestMsg.tooManyRequests) throw err
@@ -310,9 +319,10 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
 /**
  * 获取在线音乐URL
  */
-export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSource, isRefresh, allowToggleSource }: {
+export const handleGetOnlineMusicUrl = async({ musicInfo, quality, playback, onToggleSource, isRefresh, allowToggleSource }: {
   musicInfo: LX.Music.MusicInfoOnline
   quality?: LX.Quality
+  playback?: boolean
   isRefresh: boolean
   allowToggleSource: boolean
   onToggleSource: (musicInfo?: LX.Music.MusicInfoOnline) => void
@@ -320,6 +330,7 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
   url: string
   musicInfo: LX.Music.MusicInfoOnline
   quality: LX.Quality
+  unverified?: boolean
   isFromCache: boolean
 }> => {
   // 🌟 该源可独立取链（已登录账号）时不强制要求自定义源初始化成功
@@ -331,12 +342,12 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
   // 🌟 账号优先取链（失败自动回退音源接口）
   let reqPromise
   try {
-    reqPromise = requestMusicUrl(musicInfo, targetQuality)
+    reqPromise = requestMusicUrl(musicInfo, targetQuality, playback, isRefresh)
   } catch (err: any) {
     reqPromise = Promise.reject(err)
   }
-  return reqPromise.then(({ url, type }: { url: string, type: LX.Quality }) => {
-    return { musicInfo, url, quality: type, isFromCache: false }
+  return reqPromise.then(({ url, type, unverified }) => {
+    return { musicInfo, url, quality: type, isFromCache: false, unverified }
   }).catch(async(err: any) => {
     console.log(err)
     if (!allowToggleSource || err.message == requestMsg.tooManyRequests) throw err

@@ -28,6 +28,9 @@ import {
 export const getMusicUrl = async({
   musicInfo,
   quality,
+  playback = false,
+  preload = false,
+  onResolved,
   isRefresh = false,
   onToggleSource,
   allowToggleSource,
@@ -35,6 +38,9 @@ export const getMusicUrl = async({
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
   isRefresh?: boolean
   quality?: LX.Quality
+  playback?: boolean
+  preload?: boolean
+  onResolved?: Parameters<typeof getOnlineMusicUrl>[0]['onResolved']
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
   allowToggleSource?: boolean
 }): Promise<string> => {
@@ -45,7 +51,7 @@ export const getMusicUrl = async({
   } else if (musicInfo.source == 'local') {
     return getLocalMusicUrl({ musicInfo, isRefresh, onToggleSource, allowToggleSource })
   } else {
-    return getOnlineMusicUrl({ musicInfo, isRefresh, quality, onToggleSource, allowToggleSource })
+    return getOnlineMusicUrl({ musicInfo, isRefresh, quality, playback, preload, onResolved, onToggleSource, allowToggleSource })
   }
 }
 

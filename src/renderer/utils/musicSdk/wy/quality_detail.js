@@ -19,8 +19,36 @@ const QUALITY_MAP = [
   ['jm', 'master'],
 ]
 
-export const getMusicQualityInfo = async(id) => {
-  const requestObj = httpFetch(`https://music.163.com/api/song/music/detail/get?songId=${id}`, {
+const getQuality = (file, showSize = true) => {
+  const size = file && showSize ? sizeFormate(file.size) : null
+  const raw = file?.size
+  const bytes = typeof raw == 'string' && /^\d+$/.test(raw) ? Number(raw) : raw
+  return Number.isSafeInteger(bytes) && bytes > 0 ? { size, sizeBytes: bytes } : { size }
+}
+
+// 权限只决定可用档位；没有对应文件大小时不写精确字节。
+export const getSongQualities = (item, privilege, isPlaylist = false) => {
+  const _types = {}
+  const level = privilege?.maxBrLevel
+  if (level == 'jymaster') _types.master = getQuality(item.jm, false)
+  else if (level == 'jyeffect') _types.atmos = getQuality(item.je, false)
+  if (level == 'hires' || _types.master || _types.atmos) _types.flac24bit = getQuality(item.hr)
+  switch (privilege?.maxbr) {
+    case 999000:
+      _types.flac = getQuality(item.sq, !isPlaylist)
+    case 320000:
+      _types['320k'] = getQuality(item.h)
+    case 192000:
+    case 128000:
+      _types['128k'] = getQuality(item.l)
+  }
+  return { _types, types: toTypes(_types) }
+}
+
+const toTypes = _types => TYPE_ORDER.filter(type => _types[type]).map(type => ({ type, ..._types[type], size: _types[type].size ?? null }))
+
+export const getMusicQualityInfo = async(id, request = httpFetch) => {
+  const requestObj = request(`https://music.163.com/api/song/music/detail/get?songId=${id}`, {
     method: 'get',
     timeout,
     headers,
@@ -34,21 +62,21 @@ export const getMusicQualityInfo = async(id) => {
   const _types = {}
   for (const [key, type] of QUALITY_MAP) {
     if (data[key] != null && data[key].size != null && !_types[type]) {
-      _types[type] = { size: sizeFormate(data[key].size) }
+      _types[type] = getQuality(data[key])
     }
   }
   return _types
 }
 
 // 该接口只支持单曲查询，分批并发请求避免一次性发出过多请求
-export const getBatchMusicQualityInfo = async(idList, concurrency = 20) => {
+export const getBatchMusicQualityInfo = async(idList, concurrency = 20, request) => {
   const ids = Array.from(new Set(idList.filter(id => id != null)))
   const qualityInfoMap = {}
   for (let i = 0; i < ids.length; i += concurrency) {
     const chunk = ids.slice(i, i + concurrency)
     await Promise.all(chunk.map(async id => {
-      qualityInfoMap[id] = await getMusicQualityInfo(id).catch(err => {
-        console.error(`获取歌曲 ${id} 音质信息失败:`, err.message)
+      qualityInfoMap[id] = await getMusicQualityInfo(id, request).catch(err => {
+        if (!request) console.error(`获取歌曲 ${id} 音质信息失败:`, err.message)
         return null
       })
     }))
@@ -60,12 +88,12 @@ export const getBatchMusicQualityInfo = async(idList, concurrency = 20) => {
  * 为已格式化的网易云歌曲列表补全真实音质信息（在原有音质基础上合并接口返回的音质与大小）
  * 接口失败的歌曲保留原有音质信息
  */
-export const enrichQualityList = async(list) => {
+export const enrichQualityList = async(list, request) => {
   let qualityInfoMap = {}
   try {
-    qualityInfoMap = await getBatchMusicQualityInfo(list.map(item => item.songmid))
+    qualityInfoMap = await getBatchMusicQualityInfo(list.map(item => item.songmid), undefined, request)
   } catch (err) {
-    console.error('获取网易云音质信息失败:', err.message)
+    if (!request) console.error('获取网易云音质信息失败:', err.message)
     return list
   }
 
@@ -79,8 +107,7 @@ export const enrichQualityList = async(list) => {
     }
     Object.assign(_types, apiTypes)
     item._types = _types
-    item.types = TYPE_ORDER.filter(type => _types[type])
-      .map(type => ({ type, size: _types[type].size ?? null }))
+    item.types = toTypes(_types)
   }
   return list
 }

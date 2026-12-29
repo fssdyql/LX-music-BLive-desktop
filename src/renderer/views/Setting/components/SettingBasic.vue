@@ -37,12 +37,17 @@ dd
 
 dd
   h3#basic_source {{ $t('setting__basic_source') }}
-  div
-    .gap-top
-      base-checkbox(id="setting_source_play_mode_race" name="setting_source_play_mode" need :model-value="appSetting['common.sourcePlayMode']" value="race" :label="$t('setting__basic_source_play_mode_race')" @update:model-value="updateSetting({'common.sourcePlayMode': $event})")
-      base-checkbox.gap-left(id="setting_source_play_mode_quality" name="setting_source_play_mode" need :model-value="appSetting['common.sourcePlayMode']" value="quality" :label="$t('setting__basic_source_play_mode_quality')" @update:model-value="updateSetting({'common.sourcePlayMode': $event})")
-    .gap-top.p.small(:class="$style.tipText") {{ $t('setting__basic_source_multi_tip') }}
-    .gap-top(v-if="lxPlugins.length")
+  div(:inert="isShowTester ? '' : null")
+    .gap-top(:class="$style.sourceModes")
+      base-checkbox(id="setting_source_play_mode_race" name="setting_source_play_mode" need :disabled="advanced" :inert="advanced ? '' : null" :model-value="appSetting['common.sourcePlayMode']" value="race" :label="$t('setting__basic_source_play_mode_race')" @update:model-value="updateSetting({'common.sourcePlayMode': $event})")
+      base-checkbox(id="setting_source_play_mode_quality" name="setting_source_play_mode" need :disabled="advanced" :inert="advanced ? '' : null" :model-value="appSetting['common.sourcePlayMode']" value="quality" :label="$t('setting__basic_source_play_mode_quality')" @update:model-value="updateSetting({'common.sourcePlayMode': $event})")
+      base-checkbox(id="setting_source_tester" :key="confirming" :disabled="confirming" :model-value="advanced" :label="$t('tester__advanced')" @update:model-value="toggleAdvanced")
+    .gap-top.p.small(:class="$style.tipText") {{ $t(advanced ? 'tester__advanced_tip' : 'setting__basic_source_multi_tip') }}
+    .gap-top(v-if="advanced")
+      h4.gap-top {{ $t('setting__basic_source_lx_plugins') }}
+      .gap-top.p
+        base-btn.btn(min @click="isShowTester = true") {{ $t('tester__title') }}
+    .gap-top(v-else-if="lxPlugins.length")
       h4.gap-top {{ $t('setting__basic_source_lx_plugins') }}
       //- 竖向排列：每个源独占一行
       .gap-top(v-for="api in lxPlugins" :key="api.id")
@@ -59,7 +64,7 @@ dd
           :model-value="plugin.enabled" :label="plugin.label"
           @update:model-value="toggleMfPlugin(plugin.id, $event)")
     .gap-top.p
-      base-btn.btn(min @click="isShowUserApiModal = true") {{ $t('setting__basic_source_user_api_btn') }}
+      base-btn.btn(v-if="!advanced" min @click="isShowUserApiModal = true") {{ $t('setting__basic_source_user_api_btn') }}
       base-btn.btn.gap-left(min @click="isShowMfPluginModal = true") {{ $t('setting__basic_source_mf_manage_btn') }}
 
 dd
@@ -142,7 +147,8 @@ dd
 ThemeSelectorModal(v-model="isShowThemeSelectorModal")
 ThemeEditModal(v-model="isShowThemeEditModal" :theme-id="editThemeId" @submit="handleRefreshTheme")
 play-timeout-modal(v-model="isShowPlayTimeoutModal")
-user-api-modal(v-model="isShowUserApiModal")
+LxTesterModal(v-if="advanced" v-model="isShowTester")
+user-api-modal(v-else v-model="isShowUserApiModal")
 mf-plugin-modal(v-model="isShowMfPluginModal")
 </template>
 
@@ -159,6 +165,8 @@ import ThemeSelectorModal from './ThemeSelectorModal.vue'
 import ThemeEditModal from './ThemeEditModal/index.vue'
 import PlayTimeoutModal from './PlayTimeoutModal.vue'
 import UserApiModal from './UserApiModal.vue'
+import LxTesterModal from './LxTesterModal.vue'
+import { confirmTester } from './lxTesterUi'
 import MfPluginModal from './MfPluginModal.vue'
 import { appSetting, updateSetting } from '@renderer/store/setting'
 import { getThemes, applyTheme, findTheme, buildBgUrl } from '@renderer/store/utils'
@@ -171,6 +179,7 @@ export default {
     ThemeEditModal,
     PlayTimeoutModal,
     UserApiModal,
+    LxTesterModal,
     MfPluginModal,
   },
   setup() {
@@ -289,6 +298,22 @@ export default {
 
     const isShowUserApiModal = ref(false)
     const isShowMfPluginModal = ref(false)
+    const advanced = computed(() => appSetting['common.sourceTester'])
+    const isShowTester = ref(false)
+    const confirming = ref(false)
+    watch(advanced, () => {
+      isShowTester.value = isShowUserApiModal.value = false
+    })
+    const toggleAdvanced = async value => {
+      if (confirming.value || isShowTester.value) return
+      if (value && appSetting['tester.listen'] && appSetting['tester.full'] && !appSetting['tester.serial']) {
+        confirming.value = true
+        const confirmed = await confirmTester(t('tester__traffic'))
+        confirming.value = false
+        if (!confirmed) return
+      }
+      updateSetting({ 'common.sourceTester': value })
+    }
 
     // 🌟 多选：解析 JSON 数组类设置项
     const parseJsonArray = (str) => {
@@ -424,6 +449,10 @@ export default {
       toggleMfPlugin,
       isShowUserApiModal,
       isShowMfPluginModal,
+      advanced,
+      isShowTester,
+      confirming,
+      toggleAdvanced,
       windowSizeList,
       langList,
       sourceNameTypes,
@@ -613,6 +642,13 @@ export default {
       }
     }
   }
+}
+
+.sourceModes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
 }
 
 .sourceLabel {

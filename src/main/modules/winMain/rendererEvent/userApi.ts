@@ -2,6 +2,7 @@ import { WIN_MAIN_RENDERER_EVENT_NAME } from '@common/ipcNames'
 import { mainHandle } from '@common/mainIpc'
 import {
   getApiList,
+  handleTests,
   importApi,
   removeApi,
   setApis,
@@ -10,9 +11,27 @@ import {
   cancelRequest,
   setAllowShowUpdateAlert,
 } from '@main/modules/userApi'
-import { sendEvent } from '@main/modules/winMain/main'
+import { getWebContents, sendEvent } from '@main/modules/winMain/main'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export default () => {
+  mainHandle<LX.UserApi.TestCommand, Awaited<ReturnType<typeof handleTests>>>(WIN_MAIN_RENDERER_EVENT_NAME.user_api_tests, async({ event, params }) => {
+    try {
+      const main = getWebContents()
+      if (event.sender !== main || event.senderFrame !== main.mainFrame) throw new Error('Invalid sender')
+      const url = new URL(main.mainFrame.url)
+      const trusted = process.env.NODE_ENV === 'production'
+        ? url.protocol === 'file:' && fileURLToPath(url) === path.join(__dirname, 'index.html')
+        : url.origin === 'http://localhost:9080'
+      if (!trusted) throw new Error('Invalid origin')
+      return await handleTests(params, main.id)
+    } catch {
+      // JSON 解析异常可能包含脚本原文；禁止把底层错误返回到窗口或 IPC 日志。
+      throw new Error('User API test operation failed')
+    }
+  })
+
   mainHandle<string, LX.UserApi.ImportUserApi>(WIN_MAIN_RENDERER_EVENT_NAME.import_user_api, async({ params: script }) => {
     return importApi(script)
   })

@@ -19,6 +19,29 @@ const createGetMusicInfosTask = (ids) => {
   }).then(data => data.resource)))
 }
 
+export const getFormatQualities = (formats, isSearch = false) => {
+  const types = []
+  const _types = {}
+  for (const format of formats ?? []) {
+    let type
+    switch (format?.formatType) {
+      case 'PQ': type = '128k'; break
+      case 'HQ': type = '320k'; break
+      case 'SQ': type = 'flac'; break
+      case isSearch ? 'ZQ24' : 'ZQ': type = 'flac24bit'; break
+      default: continue
+    }
+    // 搜索和详情的变体字段不同，精确大小与原显示值取自同一字段。
+    const raw = isSearch ? format.asize || format.isize || format.size : format.size ?? format.androidSize
+    const bytes = typeof raw == 'string' && /^\d+$/.test(raw) ? Number(raw) : raw
+    const size = isSearch ? (Number(raw) > 0 ? sizeFormate(Number(raw)) : null) : sizeFormate(raw)
+    const info = Number.isSafeInteger(bytes) && bytes > 0 ? { size, sizeBytes: bytes } : { size }
+    types.push({ type, ...info })
+    _types[type] = info
+  }
+  return { types, _types }
+}
+
 export const filterMusicInfoList = (rawList) => {
   // console.log(rawList)
   let ids = new Set()
@@ -26,41 +49,7 @@ export const filterMusicInfoList = (rawList) => {
   rawList.forEach(item => {
     if (!item.songId || ids.has(item.songId)) return
     ids.add(item.songId)
-    const types = []
-    const _types = {}
-    item.newRateFormats?.forEach(type => {
-      let size
-      switch (type.formatType) {
-        case 'PQ':
-          size = sizeFormate(type.size ?? type.androidSize)
-          types.push({ type: '128k', size })
-          _types['128k'] = {
-            size,
-          }
-          break
-        case 'HQ':
-          size = sizeFormate(type.size ?? type.androidSize)
-          types.push({ type: '320k', size })
-          _types['320k'] = {
-            size,
-          }
-          break
-        case 'SQ':
-          size = sizeFormate(type.size ?? type.androidSize)
-          types.push({ type: 'flac', size })
-          _types.flac = {
-            size,
-          }
-          break
-        case 'ZQ':
-          size = sizeFormate(type.size ?? type.androidSize)
-          types.push({ type: 'flac24bit', size })
-          _types.flac24bit = {
-            size,
-          }
-          break
-      }
-    })
+    const { types, _types } = getFormatQualities(item.newRateFormats)
 
     const intervalTest = /(\d\d:\d\d)$/.test(item.length)
 
@@ -95,41 +84,7 @@ export const filterMusicInfoListV5 = (rawList) => {
   rawList.forEach(item => {
     if (!item.songId || ids.has(item.songId)) return
     ids.add(item.songId)
-    const types = []
-    const _types = {}
-    item.audioFormats?.forEach(type => {
-      let size
-      switch (type.formatType) {
-        case 'PQ':
-          size = sizeFormate(type.size ?? type.androidSize)
-          types.push({ type: '128k', size })
-          _types['128k'] = {
-            size,
-          }
-          break
-        case 'HQ':
-          size = sizeFormate(type.size ?? type.androidSize)
-          types.push({ type: '320k', size })
-          _types['320k'] = {
-            size,
-          }
-          break
-        case 'SQ':
-          size = sizeFormate(type.size ?? type.androidSize)
-          types.push({ type: 'flac', size })
-          _types.flac = {
-            size,
-          }
-          break
-        case 'ZQ':
-          size = sizeFormate(type.size ?? type.androidSize)
-          types.push({ type: 'flac24bit', size })
-          _types.flac24bit = {
-            size,
-          }
-          break
-      }
-    })
+    const { types, _types } = getFormatQualities(item.audioFormats)
 
     list.push({
       singer: formatSingerName(item.singerList, 'name'),

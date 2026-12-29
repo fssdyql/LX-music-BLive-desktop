@@ -237,7 +237,8 @@ function init() {
     percentBy: 'modules',
     handler(progress, stage) {
       const seconds = elapsed()
-      if (!stage || seconds - lastUpdate < 5 || spinners.pick('renderer').status != 'spinning') return
+      // 首轮编译结束后 Spinnies 会清空进度项，Webpack 监听仍会回调。
+      if (!stage || seconds - lastUpdate < 5 || spinners.pick('renderer')?.status != 'spinning') return
       lastUpdate = seconds
       spinners.update('renderer', { text: `renderer ${stage} ${Math.floor(progress * 100)}% (${seconds}s)` })
     },

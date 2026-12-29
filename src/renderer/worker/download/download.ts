@@ -1,4 +1,7 @@
 import { createDownload, type DownloaderType, type Options as DownloadOptions } from '@common/utils/download'
+import { compareSize, sizeRejected } from '@common/utils/audioSize'
+import { rename } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 // import music from '@renderer/utils/musicSdk'
 import { createDownloadInfo } from './utils'
 // import {
@@ -55,6 +58,12 @@ export const createDownloadTasks = (
   // }
 }
 
+// 严格校验下载不直接写入成品路径。临时文件按任务隔离，校验完成后才替换。
+const tempName = (id: string) => `.lx-${createHash('sha256').update(id).digest('hex').slice(0, 24)}.part`
+const targetFile = (task: LX.Download.ListItem) => task.metadata.audioCheck
+  ? task.metadata.filePath.slice(0, -task.metadata.fileName.length) + tempName(task.id)
+  : task.metadata.filePath
+
 const createTask = async(downloadInfo: LX.Download.ListItem, savePath: string, skipExistFile: boolean, proxy?: { host: string, port: number }) => {
   // console.log('createTask', downloadInfo, savePath)
   // 开始任务
@@ -83,7 +92,7 @@ const createTask = async(downloadInfo: LX.Download.ListItem, savePath: string, s
         })
         return
       }
-    } else if (await checkPath(downloadInfo.metadata.filePath)) {
+    } else if (!downloadInfo.metadata.audioCheck && await checkPath(downloadInfo.metadata.filePath)) {
       try {
         await removeFile(downloadInfo.metadata.filePath)
       } catch (err) {
@@ -98,22 +107,52 @@ const createTask = async(downloadInfo: LX.Download.ListItem, savePath: string, s
     }
   }
 
+  const checkPathName = targetFile(downloadInfo)
+  if (downloadInfo.metadata.audioCheck && !downloadInfo.downloaded && await checkPath(checkPathName)) {
+    try {
+      await removeFile(checkPathName)
+    } catch {
+      sendAction(downloadInfo.id, { action: 'error', data: { error: 'download_status_error_write' } })
+      return
+    }
+  }
+  const complete = (unverified = false) => {
+    if (tasks.get(downloadInfo.id) !== downloadInfo) return
+    downloadInfo.isComplate = true
+    downloadInfo.status = DOWNLOAD_STATUS.COMPLETED
+    sendAction(downloadInfo.id, { action: 'complete', unverified })
+  }
   const downloadOptions: DownloadOptions = {
     url: downloadInfo.metadata.url ?? '',
     path: savePath,
-    fileName: downloadInfo.metadata.fileName,
+    fileName: downloadInfo.metadata.audioCheck ? tempName(downloadInfo.id) : downloadInfo.metadata.fileName,
     method: 'get',
     headers: downloadInfo.metadata.headers,
     proxy,
     onCompleted() {
-      // if (downloadInfo.progress.progress != '100.00') {
-      //   delete.get(downloadInfo.id)?
-      //   return dispatch('startTask', downloadInfo)
-      // }
-      downloadInfo.isComplate = true
-      downloadInfo.status = DOWNLOAD_STATUS.COMPLETED
-      sendAction(downloadInfo.id, { action: 'complete' })
-      console.log('on complate')
+      const check = downloadInfo.metadata.audioCheck
+      if (!check) {
+        complete()
+        return
+      }
+      void getFileStats(checkPathName).then(async stats => {
+        if (tasks.get(downloadInfo.id) !== downloadInfo) return
+        const verification = compareSize(check.sizes, check.quality, stats?.size)
+        if (!stats?.size || sizeRejected(verification)) {
+          await removeFile(checkPathName).catch(() => {})
+          sendAction(downloadInfo.id, { action: 'error', data: { error: 'tester__invalid_audio' } })
+          return
+        }
+        if (skipExistFile && await checkPath(downloadInfo.metadata.filePath)) {
+          sendAction(downloadInfo.id, { action: 'error', data: { error: 'download_status_error_check_path_exist' } })
+          return
+        }
+        if (tasks.get(downloadInfo.id) !== downloadInfo) return
+        await rename(checkPathName, downloadInfo.metadata.filePath)
+        complete(verification.kind == 'unverified')
+      }).catch(() => {
+        sendAction(downloadInfo.id, { action: 'error', data: { error: 'download_status_error_write' } })
+      })
     },
     onError(err: any) {
       console.error(err)
@@ -142,7 +181,7 @@ const createTask = async(downloadInfo: LX.Download.ListItem, savePath: string, s
         return
       }
       if (err.message?.startsWith('Resume failed')) {
-        removeFile(downloadInfo.metadata.filePath).catch(err => {
+        removeFile(targetFile(downloadInfo)).catch(err => {
           console.log('删除不匹配的文件失败：', err.message)
           // commit('onError', { downloadInfo, errorMsg: '删除不匹配的文件失败：' + err.message })
         }).finally(() => {
@@ -225,10 +264,11 @@ const createTask = async(downloadInfo: LX.Download.ListItem, savePath: string, s
   dls.set(downloadInfo.id, createDownload(downloadOptions))
 }
 
-export const updateUrl = (id: string, url: string) => {
+export const updateUrl = (id: string, url: string, check?: LX.Download.ListItem['metadata']['audioCheck']) => {
   const task = tasks.get(id)
   if (!task) return
   task.metadata.url = url
+  task.metadata.audioCheck = check
   // commit('setStatusText', { downloadInfo, text: '链接刷新成功' })
   const dl = dls.get(id)
   if (!dl) return
@@ -318,9 +358,9 @@ export const removeTask = async(id: string) => {
 
   if (downloadInfo) {
     // 没有未完成、已下载大于1k
-    if (!downloadInfo.isComplate && downloadInfo.total && downloadInfo.downloaded > 1024) {
+    if (!downloadInfo.isComplate && (downloadInfo.metadata.audioCheck || (downloadInfo.total && downloadInfo.downloaded > 1024))) {
       try {
-        await removeFile(downloadInfo.metadata.filePath)
+        await removeFile(targetFile(downloadInfo))
       } catch (_) {}
     }
   }

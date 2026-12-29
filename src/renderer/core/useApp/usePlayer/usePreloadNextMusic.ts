@@ -6,6 +6,8 @@ import { musicInfo } from '@renderer/store/player/state'
 import { getNextPlayMusicInfo, resetRandomNextMusicInfo } from '@renderer/core/player'
 import { getMusicUrl } from '@renderer/core/music'
 import { appSetting } from '@renderer/store/setting'
+import { listenEnabled, protectedMode } from '@renderer/core/sourceTester/policy'
+import { clearPrepared } from '@renderer/core/music/online'
 
 let audio: HTMLAudioElement
 const initAudio = () => {
@@ -63,15 +65,21 @@ const preloadNextMusicUrl = async(curTime: number) => {
   const info = await getNextPlayMusicInfo()
   if (info) {
     preloadMusicInfo.info = info
-    const url = await getMusicUrl({ musicInfo: info.musicInfo }).catch(() => '')
-    if (url) {
-      console.log('preload url', url)
-      const result = await checkMusicUrl(url)
-      if (!result) {
-        const url = await getMusicUrl({ musicInfo: info.musicInfo, isRefresh: true }).catch(() => '')
-        void checkMusicUrl(url)
-        console.log('preload url refresh', url)
-      }
+    const allowToggleSource = protectedMode() ? !appSetting['player.disableToggleSourceOnError'] : undefined
+    const song = info.musicInfo
+    const online = !('progress' in song) && song.source != 'local'
+    // 边听边测只在真正切歌时发起全源请求，避免预加载额外消耗一轮额度。
+    if (online && listenEnabled()) {
+      preloadMusicInfo.isLoading = false
+      return
+    }
+    const options = { musicInfo: protectedMode() && online ? song.meta.toggleMusicInfo ?? song : song, allowToggleSource, preload: true }
+    if (protectedMode() && online && song.meta.toggleMusicInfo) options.allowToggleSource = false
+    const url = await getMusicUrl(options).catch(() => '')
+    if (url && !await checkMusicUrl(url)) {
+      clearPrepared()
+      const refreshed = await getMusicUrl({ ...options, isRefresh: true }).catch(() => '')
+      if (refreshed && !await checkMusicUrl(refreshed)) clearPrepared()
     }
   }
   preloadMusicInfo.isLoading = false

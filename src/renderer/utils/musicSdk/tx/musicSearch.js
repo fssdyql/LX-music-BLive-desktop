@@ -1,4 +1,5 @@
-import { formatPlayTime, sizeFormate } from '../../index'
+import { formatPlayTime } from '../../index'
+import { getFileQualities } from './quality_detail'
 import { formatSingerName } from '../utils'
 import { signRequest } from './utils'
 import { httpFetch } from '../../request'
@@ -138,60 +139,8 @@ export default {
     rawList.forEach(item => {
       if (!isSong(item)) return
 
-      let types = []
-      let _types = {}
       const file = item.file ?? {}
-      if (file.size_128mp3 > 0) {
-        let size = sizeFormate(file.size_128mp3)
-        types.push({ type: '128k', size })
-        _types['128k'] = {
-          size,
-        }
-      }
-      if (file.size_320mp3 > 0) {
-        let size = sizeFormate(file.size_320mp3)
-        types.push({ type: '320k', size })
-        _types['320k'] = {
-          size,
-        }
-      }
-      if (file.size_flac > 0) {
-        let size = sizeFormate(file.size_flac)
-        types.push({ type: 'flac', size })
-        _types.flac = {
-          size,
-        }
-      }
-      if (file.size_hires > 0) {
-        let size = sizeFormate(file.size_hires)
-        types.push({ type: 'flac24bit', size })
-        _types.flac24bit = {
-          size,
-        }
-      }
-      // 🌟 臻品音质 / 臻品音质2.0 / 臻品母带
-      if (file.size_new?.[1]) {
-        let size = sizeFormate(file.size_new[1])
-        types.push({ type: 'atmos', size })
-        _types.atmos = {
-          size,
-        }
-      }
-      if (file.size_new?.[2]) {
-        let size = sizeFormate(file.size_new[2])
-        types.push({ type: 'atmos_plus', size })
-        _types.atmos_plus = {
-          size,
-        }
-      }
-      if (file.size_new?.[0]) {
-        let size = sizeFormate(file.size_new[0])
-        types.push({ type: 'master', size })
-        _types.master = {
-          size,
-        }
-      }
-      // types.reverse()
+      const { types, _types } = getFileQualities(file, size => size > 0)
       let albumId = ''
       let albumName = ''
       if (item.album) {

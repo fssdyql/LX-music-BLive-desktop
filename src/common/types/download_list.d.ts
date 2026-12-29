@@ -36,7 +36,7 @@ declare global {
       type DownloadTaskAction<A, D = undefined> = D extends undefined ? DownloadTaskActionBase<A> : DownloadTaskActionData<A, D>
 
       type DownloadTaskActions = DownloadTaskAction<'start'>
-      | DownloadTaskAction<'complete'>
+      | (DownloadTaskAction<'complete'> & { unverified?: boolean })
       | DownloadTaskAction<'refreshUrl'>
       | DownloadTaskAction<'statusText', string>
       | DownloadTaskAction<'progress', ProgressInfo>
@@ -58,6 +58,8 @@ declare global {
         metadata: {
           musicInfo: LX.Music.MusicInfoOnline
           url: string | null
+          // 当前实际取链曲目（可能是用户指定的替代曲目）的原始文件校验依据。
+          audioCheck?: { id: string, quality: LX.Quality, sizes: LX.Music._MusicQualityType }
           // 🌟 MF 插件歌曲的下载任务使用 MF 音质命名（super/high/standard/low）
           quality: LX.Quality | MFQuality
           ext: FileExt
